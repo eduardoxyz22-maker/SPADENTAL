@@ -20286,6 +20286,103 @@ try{
         'La pastilla vuelve a verde sola cuando trae lo último de la hoja.']}
   }catch(e){if(window.console)console.error('moderno ayuda',e)}})();
 /* ===== MODERNO FIN ===== */
+/* ===== NAVIDAD MÁS (diciembre) =========================================
+   Se suma a la decoración de temporada cuando el tema es «navidad» (del 15
+   de diciembre al 6 de enero, con «Decoración de temporada» prendida):
+   guirnalda de luces y más nieve en el encabezado, regalos al lado del
+   arbolito, y un duende verde gruñón que se asoma abajo a la izquierda con
+   un cartel que dice EDUARDO. Tocándolo se va por esta sesión.
+   SOLO DECORA: no toca datos ni cuentas.
+   ===================================================================== */
+(function(){
+  var CSS=
+    'body.locked #md-grinch{display:none}'+
+    '.md-guirn{position:absolute;left:0;right:0;bottom:0;height:20px}'+
+    '.md-guirn svg{position:absolute;inset:0;width:100%;height:100%}'+
+    '.md-foco{position:absolute;top:8px;width:7px;height:10px;margin-left:-3.5px;border-radius:50% 50% 45% 45%;box-shadow:0 0 8px 2px currentColor;background:currentColor}'+
+    '.md-anim .md-foco{animation:mdFoco 1.6s ease-in-out infinite alternate}'+
+    '@keyframes mdFoco{from{opacity:1}to{opacity:.35;box-shadow:none}}'+
+    '.md-regalos{position:absolute;bottom:2px;width:66px;height:34px}'+
+    '#md-grinch{position:fixed;left:0;bottom:22px;z-index:54;width:112px;height:150px;border:0;background:none;padding:0;cursor:pointer;transform:translateX(6px)}'+
+    '#md-grinch svg{width:100%;height:100%;display:block;filter:drop-shadow(0 4px 8px rgba(0,0,0,.18))}'+
+    '.md-anim #md-grinch{animation:mdGrinchAsoma 9s ease-in-out infinite}'+
+    '@keyframes mdGrinchAsoma{0%,100%{transform:translateX(-70px) rotate(-8deg)}12%,70%{transform:translateX(6px) rotate(0)}76%{transform:translateX(6px) rotate(5deg)}82%{transform:translateX(6px) rotate(0)}}'+
+    '#md-grinch.vete{transition:transform .5s ease-in;transform:translateX(-140px)!important;animation:none}'+
+    '@media(max-width:700px){.md-regalos{display:none}#md-grinch{width:78px;height:104px;bottom:88px}}'+
+    '@media(prefers-reduced-motion:reduce){body:not(.md-anim-siempre) .md-foco,body:not(.md-anim-siempre) #md-grinch{animation:none}}';
+  function estilo(){if(document.getElementById('md-navidad-css'))return; var s=document.createElement('style'); s.id='md-navidad-css'; s.textContent=CSS; document.head.appendChild(s)}
+  function guirnalda(){
+    var n=20, cols=['#E53935','#F4D35E','#43A047','#7FB8E6','#FFFFFF'], w='', f='';
+    for(var k=0;k<n;k++)w+='Q'+(k*50+25)+' 16 '+(k*50+50)+' 4';
+    for(k=0;k<n;k++)f+='<span class="md-foco" style="left:'+(2.5+k*5)+'%;color:'+cols[k%cols.length]+';animation-delay:-'+((k*.37)%1.6).toFixed(2)+'s"></span>';
+    return '<div class="md-guirn"><svg viewBox="0 0 1000 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 4'+w+'" fill="none" stroke="#1F3D2B" stroke-width="2"/></svg>'+f+'</div>'}
+  function regalos(){
+    var caja=function(x,y,w,h,c,cinta){return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" rx="2" fill="'+c+'"/><rect x="'+(x+w/2-2)+'" y="'+y+'" width="4" height="'+h+'" fill="'+cinta+'"/>'+
+      '<path d="M'+(x+w/2)+' '+y+'c-6-7-12-2-6 1M'+(x+w/2)+' '+y+'c6-7 12-2 6 1" fill="none" stroke="'+cinta+'" stroke-width="2.2" stroke-linecap="round"/>'};
+    return '<svg class="md-regalos" style="left:calc(min(46%,calc(100% - 300px)) + 60px)" viewBox="0 0 66 34" aria-hidden="true">'+
+      caja(2,12,22,22,'#C2412D','#F4D35E')+caja(26,4,20,30,'#2E7D5B','#FFFFFF')+caja(48,16,16,18,'#F4D35E','#C2412D')+'</svg>'}
+  /* un duende verde gruñón, dibujo propio, con gorro y cartel */
+  function duende(){
+    var v='#7DB23A', vo='#4E7A1F', vc='#9BCB55';
+    return '<svg viewBox="0 0 120 160" aria-hidden="true">'+
+      /* pelo a los costados */
+      '<path d="M30 60l-11-3 7 7-10 3 10 4-8 6 11 0-5 8 10-4" fill="'+v+'" stroke="'+vo+'" stroke-width="2" stroke-linejoin="round"/>'+
+      '<path d="M90 60l11-3-7 7 10 3-10 4 8 6-11 0 5 8-10-4" fill="'+v+'" stroke="'+vo+'" stroke-width="2" stroke-linejoin="round"/>'+
+      /* cara: larga, con el mentón angosto */
+      '<path d="M30 50C24 66 28 92 44 104C52 110 68 110 76 104C92 92 96 66 90 50Z" fill="'+v+'" stroke="'+vo+'" stroke-width="2.4"/>'+
+      '<path d="M40 96C50 104 70 104 80 96" fill="none" stroke="'+vc+'" stroke-width="5" stroke-linecap="round" opacity=".7"/>'+
+      /* gorro caído hacia la derecha */
+      '<path d="M28 50C30 24 62 8 96 18L100 26C76 22 64 30 58 48Z" fill="#C2412D" stroke="#8C2A1A" stroke-width="2" stroke-linejoin="round"/>'+
+      '<circle cx="101" cy="22" r="7" fill="#fff" stroke="#D9D9D9"/>'+
+      '<path d="M26 50C44 44 76 44 94 50" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round"/>'+
+      /* cejas de travesura */
+      '<path d="M36 62C42 60 50 62 54 68M84 62C78 60 70 62 66 68" fill="none" stroke="'+vo+'" stroke-width="4" stroke-linecap="round"/>'+
+      /* ojos entrecerrados */
+      '<path d="M38 72C42 66 52 66 55 72C51 76 42 76 38 72Z" fill="#F2E14B" stroke="'+vo+'" stroke-width="1.4"/>'+
+      '<path d="M82 72C78 66 68 66 65 72C69 76 78 76 82 72Z" fill="#F2E14B" stroke="'+vo+'" stroke-width="1.4"/>'+
+      '<circle cx="48" cy="72" r="2.8" fill="#B3261E"/><circle cx="72" cy="72" r="2.8" fill="#B3261E"/>'+
+      '<path d="M37 71C42 68 51 68 56 70M83 71C78 68 69 68 64 70" fill="none" stroke="'+vo+'" stroke-width="3" stroke-linecap="round"/>'+
+      /* nariz y sonrisa de oreja a oreja */
+      '<ellipse cx="60" cy="82" rx="4" ry="3" fill="'+vo+'"/>'+
+      '<path d="M38 88C46 98 72 100 86 86" fill="none" stroke="#2F4A12" stroke-width="3.4" stroke-linecap="round"/>'+
+      '<path d="M86 86C89 83 91 82 93 83" fill="none" stroke="#2F4A12" stroke-width="3" stroke-linecap="round"/>'+
+      '<path d="M48 93l2 4 3-3 3 4 3-3 3 4 3-3 3 4 3-4" fill="none" stroke="#FFFDF5" stroke-width="1.6" stroke-linejoin="round" opacity=".9"/>'+
+      /* el cartel */
+      '<rect x="8" y="112" width="104" height="36" rx="6" fill="#FFFDF5" stroke="#C2412D" stroke-width="3"/>'+
+      '<text x="60" y="136" text-anchor="middle" font-family="Archivo Black,Arial Black,Arial,sans-serif" font-weight="900" font-size="17" fill="#C2412D" letter-spacing="1">EDUARDO</text>'+
+      '<path d="M44 104C36 108 22 110 14 116" fill="none" stroke="'+v+'" stroke-width="7" stroke-linecap="round"/>'+
+      '<path d="M76 104C84 108 98 110 106 116" fill="none" stroke="'+v+'" stroke-width="7" stroke-linecap="round"/>'+
+      '<ellipse cx="13" cy="118" rx="8" ry="7" fill="'+v+'" stroke="'+vo+'" stroke-width="2"/><ellipse cx="107" cy="118" rx="8" ry="7" fill="'+v+'" stroke="'+vo+'" stroke-width="2"/>'+
+      '</svg>'}
+  function sacarDuende(){var g=document.getElementById('md-grinch'); if(g)g.parentNode.removeChild(g)}
+  function ponerDuende(){
+    try{if(sessionStorage.getItem('MD_GRINCH_NO'))return}catch(e){}
+    if(document.getElementById('md-grinch')||!document.body)return;
+    var b=document.createElement('button'); b.type='button'; b.id='md-grinch';
+    b.setAttribute('aria-label','Duende navideño: tocalo para que se vaya'); b.title='Tocalo y se va';
+    b.innerHTML=duende();
+    b.onclick=function(){
+      try{sessionStorage.setItem('MD_GRINCH_NO','1')}catch(e){}
+      b.classList.add('vete'); setTimeout(sacarDuende,550);
+      try{toast('😈 Vino a buscar a Eduardo… pero acá nadie se roba la Navidad 🎄')}catch(e){}};
+    document.body.appendChild(b)}
+  function navidadMas(){
+    var es=false; try{es=mdTema()==='navidad'}catch(e){}
+    if(!es){sacarDuende(); return}
+    estilo();
+    var dec=document.getElementById('md-decor');
+    if(dec&&!dec.querySelector('.md-guirn')){
+      var extra='';
+      for(var i=0;i<22;i++)extra+='<span class="md-copo" style="left:'+((i*23+13)%100)+'%;width:'+(2+i%4)+'px;height:'+(2+i%4)+'px;animation-duration:'+(5+i%4)+'s;animation-delay:-'+((i*.71)%7).toFixed(2)+'s"></span>';
+      dec.insertAdjacentHTML('beforeend',extra+regalos()+guirnalda())}
+    ponerDuende()}
+  try{
+    var _a=mdAplicarTema;
+    mdAplicarTema=function(){var r=_a.apply(this,arguments); try{navidadMas()}catch(e){} return r};
+    setTimeout(function(){try{navidadMas()}catch(e){}},0);
+  }catch(e){}
+})();
+/* ===== fin NAVIDAD MÁS ===== */
 </script>
 </body>
 </html>
