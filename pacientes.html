@@ -20290,26 +20290,27 @@ try{
    Se suma a la decoración de temporada cuando el tema es «navidad» (del 15
    de diciembre al 6 de enero, con «Decoración de temporada» prendida):
    guirnalda de luces y más nieve en el encabezado, regalos al lado del
-   arbolito, y un duende verde gruñón que se asoma abajo a la izquierda con
-   un cartel que dice EDUARDO. Tocándolo se va por esta sesión.
+   arbolito, y un duende verde gruñón que se asoma en el encabezado, al lado
+   de los regalos, con un cartel que dice EDUARDO. Tocándolo se va por esta
+   sesión. No tapa nada de la pantalla.
    SOLO DECORA: no toca datos ni cuentas.
    ===================================================================== */
 (function(){
   var CSS=
-    'body.locked #md-grinch{display:none}'+
     '.md-guirn{position:absolute;left:0;right:0;bottom:0;height:20px}'+
     '.md-guirn svg{position:absolute;inset:0;width:100%;height:100%}'+
     '.md-foco{position:absolute;top:8px;width:7px;height:10px;margin-left:-3.5px;border-radius:50% 50% 45% 45%;box-shadow:0 0 8px 2px currentColor;background:currentColor}'+
     '.md-anim .md-foco{animation:mdFoco 1.6s ease-in-out infinite alternate}'+
     '@keyframes mdFoco{from{opacity:1}to{opacity:.35;box-shadow:none}}'+
     '.md-regalos{position:absolute;bottom:2px;width:66px;height:34px}'+
-    '#md-grinch{position:fixed;left:0;bottom:22px;z-index:54;width:112px;height:150px;border:0;background:none;padding:0;cursor:pointer;transform:translateX(6px)}'+
-    '#md-grinch svg{width:100%;height:100%;display:block;filter:drop-shadow(0 4px 8px rgba(0,0,0,.18))}'+
-    '.md-anim #md-grinch{animation:mdGrinchAsoma 9s ease-in-out infinite}'+
-    '@keyframes mdGrinchAsoma{0%,100%{transform:translateX(-70px) rotate(-8deg)}12%,70%{transform:translateX(6px) rotate(0)}76%{transform:translateX(6px) rotate(5deg)}82%{transform:translateX(6px) rotate(0)}}'+
-    '#md-grinch.vete{transition:transform .5s ease-in;transform:translateX(-140px)!important;animation:none}'+
-    '@media(max-width:700px){.md-regalos{display:none}#md-grinch{width:78px;height:104px;bottom:88px}}'+
-    '@media(prefers-reduced-motion:reduce){body:not(.md-anim-siempre) .md-foco,body:not(.md-anim-siempre) #md-grinch{animation:none}}';
+    '.md-duende{position:absolute;bottom:-4px;width:66px;height:88px;left:calc(min(46%,calc(100% - 300px)) + 134px);pointer-events:auto;cursor:pointer;transform-origin:bottom center}'+
+    '.md-duende svg{width:100%;height:100%;display:block}'+
+    '.md-anim .md-duende{animation:mdDuendeAsoma 10s ease-in-out infinite}'+
+    '@keyframes mdDuendeAsoma{0%,100%{transform:translateY(62%)}10%,72%{transform:translateY(0)}78%{transform:translateY(0) rotate(-6deg)}84%{transform:translateY(0) rotate(5deg)}90%{transform:translateY(0) rotate(0)}}'+
+    '.md-duende.vete{transition:transform .45s ease-in;transform:translateY(110%)!important;animation:none}'+
+    '@media(max-width:1100px){.md-duende{display:none}}'+
+    '@media(max-width:700px){.md-regalos{display:none}.md-duende{display:block;left:auto;right:50px;width:40px;height:54px}}'+
+    '@media(prefers-reduced-motion:reduce){body:not(.md-anim-siempre) .md-foco,body:not(.md-anim-siempre) .md-duende{animation:none}}';
   function estilo(){if(document.getElementById('md-navidad-css'))return; var s=document.createElement('style'); s.id='md-navidad-css'; s.textContent=CSS; document.head.appendChild(s)}
   function guirnalda(){
     var n=20, cols=['#E53935','#F4D35E','#43A047','#7FB8E6','#FFFFFF'], w='', f='';
@@ -20354,28 +20355,26 @@ try{
       '<path d="M76 104C84 108 98 110 106 116" fill="none" stroke="'+v+'" stroke-width="7" stroke-linecap="round"/>'+
       '<ellipse cx="13" cy="118" rx="8" ry="7" fill="'+v+'" stroke="'+vo+'" stroke-width="2"/><ellipse cx="107" cy="118" rx="8" ry="7" fill="'+v+'" stroke="'+vo+'" stroke-width="2"/>'+
       '</svg>'}
-  function sacarDuende(){var g=document.getElementById('md-grinch'); if(g)g.parentNode.removeChild(g)}
-  function ponerDuende(){
-    try{if(sessionStorage.getItem('MD_GRINCH_NO'))return}catch(e){}
-    if(document.getElementById('md-grinch')||!document.body)return;
-    var b=document.createElement('button'); b.type='button'; b.id='md-grinch';
-    b.setAttribute('aria-label','Duende navideño: tocalo para que se vaya'); b.title='Tocalo y se va';
-    b.innerHTML=duende();
-    b.onclick=function(){
-      try{sessionStorage.setItem('MD_GRINCH_NO','1')}catch(e){}
-      b.classList.add('vete'); setTimeout(sacarDuende,550);
-      try{toast('😈 Vino a buscar a Eduardo… pero acá nadie se roba la Navidad 🎄')}catch(e){}};
-    document.body.appendChild(b)}
+  function sacarDuende(){var g=document.querySelector('#md-decor .md-duende'); if(g)g.parentNode.removeChild(g)}
+  function htmlDuende(){
+    try{if(sessionStorage.getItem('MD_GRINCH_NO'))return ''}catch(e){}
+    return '<div class="md-duende" role="img" aria-label="Duende navideño con un cartel que dice Eduardo" title="Tocalo y se va">'+duende()+'</div>'}
+  function tocarDuende(e){
+    var g=e.target&&e.target.closest&&e.target.closest('.md-duende'); if(!g)return;
+    try{sessionStorage.setItem('MD_GRINCH_NO','1')}catch(x){}
+    g.classList.add('vete'); setTimeout(sacarDuende,500);
+    try{toast('😈 Vino a buscar a Eduardo… pero acá nadie se roba la Navidad 🎄')}catch(x){}}
   function navidadMas(){
     var es=false; try{es=mdTema()==='navidad'}catch(e){}
-    if(!es){sacarDuende(); return}
+    var viejo=document.getElementById('md-grinch'); if(viejo)viejo.parentNode.removeChild(viejo);
+    if(!es)return;
     estilo();
     var dec=document.getElementById('md-decor');
     if(dec&&!dec.querySelector('.md-guirn')){
       var extra='';
       for(var i=0;i<22;i++)extra+='<span class="md-copo" style="left:'+((i*23+13)%100)+'%;width:'+(2+i%4)+'px;height:'+(2+i%4)+'px;animation-duration:'+(5+i%4)+'s;animation-delay:-'+((i*.71)%7).toFixed(2)+'s"></span>';
-      dec.insertAdjacentHTML('beforeend',extra+regalos()+guirnalda())}
-    ponerDuende()}
+      dec.insertAdjacentHTML('beforeend',extra+regalos()+guirnalda()+htmlDuende());
+      dec.addEventListener('click',tocarDuende)}}
   try{
     var _a=mdAplicarTema;
     mdAplicarTema=function(){var r=_a.apply(this,arguments); try{navidadMas()}catch(e){} return r};
