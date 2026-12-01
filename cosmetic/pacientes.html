@@ -834,6 +834,8 @@ body.md-tema-primavera .md-ropa.primavera{display:inline}
 .md-anim .md-copo{animation:mdNieve 6s linear infinite}
 @keyframes mdNieve{from{transform:translateY(-10px)}to{transform:translateY(160px)}}
 .md-arbol{position:absolute;bottom:0;width:58px;height:66px}
+/* en el celular el encabezado es angosto: el dibujo de temporada va chico, en la esquina de abajo a la derecha, sin tapar el texto */
+@media(max-width:700px){.md-decor .md-arbol,.md-decor .md-flor,.md-decor .md-antifaz,.md-decor .md-acc-fuego{left:auto!important;right:10px;top:auto!important;bottom:4px;transform:scale(.62);transform-origin:right bottom;opacity:.85}}
 .md-flor{position:absolute;bottom:0;width:150px;height:62px}
 .md-anim .md-tallo{animation:mdMece 3s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
 @keyframes mdMece{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
