@@ -182,7 +182,7 @@ const SHOT = process.env.SHOT_DIR;
     const r = await P.evaluate(() => { const p = mdPascua(2027); return { tema: mdTema(), pascua: p.getMonth() + 1 + '/' + p.getDate(), carn: document.body.classList.contains('md-tema-carnaval'), decor: !!document.querySelector('#md-decor .md-antifaz'), toast: $('#toast').textContent }; }); await P.context().close(); return r; })();
   OK('lunes de Carnaval 2027 (Pascua 28/3 → 47 días antes es el martes 9/2): antifaz y saludo', carn.pascua === '3/28' && carn.tema === 'carnaval' && carn.carn && carn.decor && /Feliz Carnaval cruceño/.test(carn.toast), carn);
   t = await temporada('2026-12-05T14:00:00Z');
-  OK('5 de diciembre: todavía no es Navidad', t.r.tema === '' && !t.r.clases.length && !t.r.decor, t.r);
+  OK('5 de diciembre: ya es Navidad (desde el 1, pedido del dueño)', t.r.tema === 'navidad' && t.r.decor, t.r);
   await t.P.context().close();
   t = await temporada('2026-12-20T14:00:00Z');
   OK('20 de diciembre: Navidad (árbol y copos de siempre, saludo)', t.r.tema === 'navidad' && t.r.clases.join() === 'md-tema-navidad' && t.r.decor && /Felices fiestas/.test(t.r.toast) && /Felices fiestas/.test(t.r.linea), t.r);

@@ -18202,7 +18202,7 @@ function mdCiRespuesta(action,payload,r){
        teléfono» (sigue prefers-color-scheme), foco visible y filas
        clicables que se pueden usar con el teclado, toques de 44 px.
    B · Vibración corta al guardar / cobrar / cerrar la caja; temporadas
-       locales (Carnaval, 24 de septiembre, Navidad 15 dic–6 ene, Año
+       locales (Carnaval, 24 de septiembre, Navidad 1 dic–6 ene, Año
        Nuevo) con la misma regla que Halloween y la misma pref de
        temporada; el cumpleaños de la doctora en el saludo (CFG.profCumple,
        se carga en Ajustes › Profesionales); el resumen del día como imagen
@@ -18288,8 +18288,7 @@ function mdAccTema(){
   if(!mdTemporadaSi())return '';
   var hoy=parseISO(hoyISO()), m=hoy.getMonth(), d=hoy.getDate();
   if((m===11&&d===31)||(m===0&&d===1))return 'anionuevo';
-  if((m===11&&d>=15)||(m===0&&d<=6))return 'navidad';
-  if(m===11)return '';                   /* del 1 al 14 de diciembre todavía no es Navidad */
+  if(m===11||(m===0&&d<=6))return 'navidad';   /* todo diciembre (desde el 1) hasta el 6 de enero */
   if(m===8&&d===24)return 'santacruz';   /* aniversario de Santa Cruz: verde y blanco */
   return null}
 var MD_ACC_TEMAS=['santacruz','anionuevo'];
@@ -20287,7 +20286,7 @@ try{
   }catch(e){if(window.console)console.error('moderno ayuda',e)}})();
 /* ===== MODERNO FIN ===== */
 /* ===== NAVIDAD MÁS (diciembre) =========================================
-   Se suma a la decoración de temporada cuando el tema es «navidad» (del 15
+   Se suma a la decoración de temporada cuando el tema es «navidad» (del 1
    de diciembre al 6 de enero, con «Decoración de temporada» prendida):
    guirnalda de luces y más nieve en el encabezado, regalos al lado del
    arbolito, y un duende verde gruñón que se asoma en el encabezado, al lado
