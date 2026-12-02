@@ -20293,8 +20293,8 @@ try{
    de los regalos, con un cartel que dice EDUARDO. Cada toque hace algo
    distinto: baila con campanita y dice una frase, se roba una bolita del
    arbolito y la devuelve, lluvia de regalos, el mensaje de Eduardo para el
-   equipo (el primer toque del 24 y el 25), y un trofeo cada 10 toques
-   (cuenta en ese aparato). No tapa nada de la pantalla.
+   equipo (el primer toque del 24 y el 25), y cada 4 toques el duende gigante
+   en toda la pantalla: «¡Has tocado N veces a Eduardo!» (cuenta en ese aparato). No tapa nada de la pantalla.
    SOLO DECORA: no toca datos ni cuentas.
    ===================================================================== */
 (function(){
@@ -20320,6 +20320,16 @@ try{
     '#md-lluvia{position:fixed;inset:0;pointer-events:none;z-index:70;overflow:hidden}'+
     '#md-lluvia span{position:absolute;top:-40px;font-size:26px;animation:mdLluvia 2.2s ease-in forwards}'+
     '@keyframes mdLluvia{to{transform:translateY(110vh) rotate(var(--r))}}'+
+    '#md-trofeo{position:fixed;inset:0;z-index:80;background:rgba(18,28,16,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;cursor:pointer}'+
+    '#md-trofeo .md-tg{width:min(62vw,340px);height:auto}'+
+    '#md-trofeo .md-tg svg{width:100%;height:auto;display:block;filter:drop-shadow(0 12px 30px rgba(0,0,0,.45))}'+
+    '#md-trofeo b{color:#fff;font-size:clamp(26px,5.4vw,52px);line-height:1.1;font-weight:900;text-shadow:0 3px 0 rgba(0,0,0,.35)}'+
+    '#md-trofeo small{color:#F4D35E;font-size:clamp(15px,2.4vw,22px);font-weight:700}'+
+    '#md-trofeo i{color:rgba(255,255,255,.6);font-size:13px;font-style:normal}'+
+    '.md-anim #md-trofeo .md-tg{animation:mdTgEntra .7s cubic-bezier(.2,1.6,.4,1) both,mdTgSacude .5s ease-in-out .8s 4 alternate}'+
+    '.md-anim #md-trofeo b{animation:mdTgEntra .6s cubic-bezier(.2,1.6,.4,1) .25s both}'+
+    '@keyframes mdTgEntra{from{transform:scale(.15) rotate(-20deg);opacity:0}to{transform:scale(1) rotate(0);opacity:1}}'+
+    '@keyframes mdTgSacude{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}'+
     '@media(prefers-reduced-motion:reduce){body:not(.md-anim-siempre) .md-foco,body:not(.md-anim-siempre) .md-duende{animation:none}}';
   function estilo(){if(document.getElementById('md-navidad-css'))return; var s=document.createElement('style'); s.id='md-navidad-css'; s.textContent=CSS; document.head.appendChild(s)}
   function guirnalda(){
@@ -20393,12 +20403,22 @@ try{
     b.style.setProperty('--dx',Math.round(rg.left-rd.left+rg.width/2-x)+'px'); dec.appendChild(b);
     toast('🎄 ¡Se robó una bolita del arbolito!');
     setTimeout(function(){if(b.parentNode)b.parentNode.removeChild(b); toast('😅 Era broma: la devolvió')},animar()?2700:900)}
-  function lluvia(){
-    toast('🎁 ¡Feliz Navidad de parte de Eduardo!');
+  function lluvia(){toast('🎁 ¡Feliz Navidad de parte de Eduardo!'); soloLluvia()}
+  function soloLluvia(){
     if(!animar()||document.getElementById('md-lluvia'))return;
     var d=document.createElement('div'); d.id='md-lluvia'; d.setAttribute('aria-hidden','true'); var em=['🎁','❄️','🎄','⭐','🎁','❄️'], h='';
     for(var i=0;i<26;i++)h+='<span style="left:'+((i*37+5)%100)+'%;animation-delay:'+((i*.07)%1).toFixed(2)+'s;--r:'+((i*53)%360)+'deg">'+em[i%em.length]+'</span>';
     d.innerHTML=h; document.body.appendChild(d); setTimeout(function(){if(d.parentNode)d.parentNode.removeChild(d)},3400)}
+  /* cada 10 toques: el duende gigante en toda la pantalla */
+  function pantallaTrofeo(n){
+    var v=document.getElementById('md-trofeo'); if(v)v.parentNode.removeChild(v);
+    v=document.createElement('div'); v.id='md-trofeo'; v.setAttribute('role','dialog'); v.setAttribute('aria-label','Has tocado '+n+' veces a Eduardo');
+    v.innerHTML='<div class="md-tg">'+duende()+'</div><b>¡Has tocado '+n+' veces a Eduardo! 😂</b>'+
+      '<small>'+(function(c){return c<=1?'☕ Ahora le debés un café a Eduardo':c===2?'☕☕ Ya le debés 2 cafés a Eduardo':'☕ Ya van '+c+' cafés que le debés a Eduardo… ¡a pagar!'})(Math.floor(n/4))+'</small><i>Tocá en cualquier lado para seguir</i>';
+    var cerrar=function(){if(v.parentNode)v.parentNode.removeChild(v); document.removeEventListener('keydown',esc_)};
+    var esc_=function(e){if(e.key==='Escape')cerrar()};
+    v.onclick=cerrar; document.addEventListener('keydown',esc_);
+    document.body.appendChild(v); soloLluvia(); campanita(); setTimeout(cerrar,6000)}
   function mensaje(){
     try{openModal('<h3>🎄 Un mensaje de Eduardo</h3><p style="font-size:16px;line-height:1.55;margin:10px 0 14px">'+esc(MENSAJE)+'</p>'+
       '<p class="mini" style="text-align:right">— Eduardo</p><div class="row-btn"><button class="btn" onclick="closeModal()">¡Felices fiestas! 🎄</button></div>')}
@@ -20410,13 +20430,13 @@ try{
     var yaMsj=false; try{yaMsj=!!sessionStorage.getItem('MD_DUENDE_MSJ')}catch(x){}
     /* 24 y 25 de diciembre: el primer toque de la sesión es el mensaje para el equipo */
     if((hoy==='12-24'||hoy==='12-25')&&!yaMsj){try{sessionStorage.setItem('MD_DUENDE_MSJ','1')}catch(x){} bailar(g); mensaje(); return}
-    /* cada 10 toques, el trofeo (en este aparato) */
-    if(n%10===0){bailar(g); toast('🏆 ¡Encontraste a Eduardo '+n+' veces!'); return}
-    var paso=n%5;
-    if(paso===1){bailar(g); toast(frase(Math.floor(n/5)))}
+    /* cada 4 toques (en este aparato): el duende gigante en toda la pantalla */
+    if(n%4===0){bailar(g); pantallaTrofeo(n); return}
+    /* los otros toques van rotando: frase, bolita robada, lluvia de regalos, mensaje */
+    var k=n-Math.floor(n/4), paso=k%4;
+    if(paso===1){bailar(g); toast(frase(Math.floor(k/4)))}
     else if(paso===2)robarBolita(g);
     else if(paso===3)lluvia();
-    else if(paso===4){bailar(g); toast(frase(Math.floor(n/5)+3))}
     else mensaje()}
   function navidadMas(){
     var es=false; try{es=mdTema()==='navidad'}catch(e){}

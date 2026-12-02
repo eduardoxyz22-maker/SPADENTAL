@@ -41,15 +41,23 @@ const toastTxt = P => P.evaluate(() => (document.querySelector('#toast') || {}).
   if (SHOT) await P.screenshot({ path: SHOT + '-lluvia' + (SPA ? '' : '-cos') + '.png' });
   await P.waitForTimeout(3600);
   OK('…y la lluvia se va sola', await P.evaluate(() => !document.getElementById('md-lluvia')));
-  await tocar(P); await P.waitForTimeout(300);
-  OK('toque 4: otra frase', /Eduardo/.test(await toastTxt(P)), await toastTxt(P));
+  await tocar(P); await P.waitForTimeout(400);
+  let tg = await P.evaluate(() => { const v = document.getElementById('md-trofeo'); return v ? { txt: v.innerText, svg: !!v.querySelector('svg'), w: v.getBoundingClientRect().width } : null; });
+  OK('toque 4: el duende gigante en toda la pantalla', tg && /Has tocado 4 veces a Eduardo/.test(tg.txt) && /le debés un café a Eduardo/.test(tg.txt) && tg.svg && tg.w >= 1300, tg);
+  if (SHOT) { await P.waitForTimeout(900); await P.screenshot({ path: SHOT + '-trofeo' + (SPA ? '' : '-cos') + '.png' }); }
+  await P.evaluate(() => document.getElementById('md-trofeo').click()); await P.waitForTimeout(200);
+  OK('…y se cierra tocando', await P.evaluate(() => !document.getElementById('md-trofeo')));
   await tocar(P); await P.waitForTimeout(400);
   const m = await P.evaluate(() => { const o = document.getElementById('ov'); return o && o.classList.contains('on') ? document.getElementById('modal').innerText : ''; });
   OK('toque 5: el mensaje de Eduardo para el equipo', /Un mensaje de Eduardo/.test(m) && /Gracias, equipo/.test(m), m.slice(0, 80));
   if (SHOT) await P.locator('#modal').screenshot({ path: SHOT + '-mensaje' + (SPA ? '' : '-cos') + '.png' });
   await P.evaluate(() => closeModal());
-  for (let i = 6; i <= 10; i++) { await tocar(P); await P.waitForTimeout(i === 10 ? 300 : 150); await P.evaluate(() => { try { closeModal() } catch (e) {} }); }
-  OK('toque 10: el trofeo', /Encontraste a Eduardo 10 veces/.test(await toastTxt(P)), await toastTxt(P));
+  await tocar(P); await P.waitForTimeout(300);
+  OK('toque 6: otra frase', /Eduardo/.test(await toastTxt(P)), await toastTxt(P));
+  await tocar(P); await P.waitForTimeout(2900); await tocar(P); await P.waitForTimeout(400);
+  tg = await P.evaluate(() => { const v = document.getElementById('md-trofeo'); return v ? v.innerText : ''; });
+  OK('toque 8: otra vez gigante, «2 cafés»', /Has tocado 8 veces/.test(tg) && /2 cafés a Eduardo/.test(tg), tg);
+  await P.evaluate(() => { const v = document.getElementById('md-trofeo'); if (v) v.click(); });
   OK('el duende sigue ahí (ya no se va)', await P.evaluate(() => !!document.querySelector('#md-decor .md-duende')));
   OK('sin errores de página', !errs.length, errs);
   OK('sin pedidos a la red real', !red.length, red);
