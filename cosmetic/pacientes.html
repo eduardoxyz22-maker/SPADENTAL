@@ -20311,8 +20311,11 @@ try{
    de diciembre al 6 de enero, con «Decoración de temporada» prendida):
    guirnalda de luces y más nieve en el encabezado, regalos al lado del
    arbolito, y un duende verde gruñón que se asoma en el encabezado, al lado
-   de los regalos, con un cartel que dice EDUARDO. Tocándolo se va por esta
-   sesión. No tapa nada de la pantalla.
+   de los regalos, con un cartel que dice EDUARDO. Cada toque hace algo
+   distinto: baila con campanita y dice una frase, se roba una bolita del
+   arbolito y la devuelve, lluvia de regalos, el mensaje de Eduardo para el
+   equipo (el primer toque del 24 y el 25), y un trofeo cada 10 toques
+   (cuenta en ese aparato). No tapa nada de la pantalla.
    SOLO DECORA: no toca datos ni cuentas.
    ===================================================================== */
 (function(){
@@ -20330,6 +20333,14 @@ try{
     '.md-duende.vete{transition:transform .45s ease-in;transform:translateY(110%)!important;animation:none}'+
     '@media(max-width:1100px){.md-duende{display:none}}'+
     '@media(max-width:700px){.md-regalos{display:none}.md-duende{display:block;left:auto;right:50px;width:40px;height:54px}}'+
+    '.md-duende.baila{animation:mdDuendeBaila .32s ease-in-out 5 alternate!important}'+
+    '@keyframes mdDuendeBaila{from{transform:translateY(0) rotate(-12deg)}to{transform:translateY(-6px) rotate(12deg)}}'+
+    '.md-bolita{position:absolute;width:9px;height:9px;border-radius:50%;background:#C2412D;box-shadow:0 0 6px #C2412D;z-index:2}'+
+    '.md-anim .md-bolita{animation:mdRobo 2.6s ease-in-out forwards}'+
+    '@keyframes mdRobo{0%{transform:translate(0,0)}35%,55%{transform:translate(var(--dx),-6px)}100%{transform:translate(0,0)}}'+
+    '#md-lluvia{position:fixed;inset:0;pointer-events:none;z-index:70;overflow:hidden}'+
+    '#md-lluvia span{position:absolute;top:-40px;font-size:26px;animation:mdLluvia 2.2s ease-in forwards}'+
+    '@keyframes mdLluvia{to{transform:translateY(110vh) rotate(var(--r))}}'+
     '@media(prefers-reduced-motion:reduce){body:not(.md-anim-siempre) .md-foco,body:not(.md-anim-siempre) .md-duende{animation:none}}';
   function estilo(){if(document.getElementById('md-navidad-css'))return; var s=document.createElement('style'); s.id='md-navidad-css'; s.textContent=CSS; document.head.appendChild(s)}
   function guirnalda(){
@@ -20377,13 +20388,57 @@ try{
       '</svg>'}
   function sacarDuende(){var g=document.querySelector('#md-decor .md-duende'); if(g)g.parentNode.removeChild(g)}
   function htmlDuende(){
-    try{if(sessionStorage.getItem('MD_GRINCH_NO'))return ''}catch(e){}
-    return '<div class="md-duende" role="img" aria-label="Duende navideño con un cartel que dice Eduardo" title="Tocalo y se va">'+duende()+'</div>'}
+    return '<div class="md-duende" role="img" aria-label="Duende navideño con un cartel que dice Eduardo" title="Tocalo 🎄">'+duende()+'</div>'}
+  /* ---- al tocar al duende: cada toque hace algo distinto ---- */
+  var FRASES=['📈 Eduardo prometió más pacientes nuevos para Navidad','🦷 Eduardo pidió un blanqueamiento de regalo',
+    '📣 Si ves a Eduardo, decile que la pauta no se toma vacaciones','🎄 Eduardo dice: ¡a cerrar el año con todas las sillas llenas!',
+    '😈 Vino a buscar a Eduardo… pero acá nadie se roba la Navidad','🍪 Eduardo dejó galletas en recepción (mentira, pero sería lindo)'];
+  /* el mensaje de fin de año para el equipo (texto a confirmar por Eduardo) */
+  var MENSAJE='¡Gracias, equipo, por cada sonrisa de este año! Detrás de cada paciente nuevo hay un trabajo enorme de recepción y de las doctoras. Que estas fiestas sean de descanso y familia, y que el 2027 venga con la agenda llena. ¡Feliz Navidad!';
+  function lsNum(k,v){try{if(v===undefined)return +(localStorage.getItem(k)||0); localStorage.setItem(k,String(v))}catch(e){return 0}}
+  function animar(){return document.body.classList.contains('md-anim')}
+  function campanita(){
+    try{if(typeof asisMudo==='function'&&asisMudo())return;
+      var C=window.AudioContext||window.webkitAudioContext; if(!C)return; var ctx=new C(), t=ctx.currentTime;
+      [1318.5,1760,2093].forEach(function(f,i){var o=ctx.createOscillator(), g=ctx.createGain(); o.type='sine'; o.frequency.value=f;
+        g.gain.setValueAtTime(0.0001,t+i*.12); g.gain.exponentialRampToValueAtTime(0.18,t+i*.12+.01); g.gain.exponentialRampToValueAtTime(0.0001,t+i*.12+.6);
+        o.connect(g); g.connect(ctx.destination); o.start(t+i*.12); o.stop(t+i*.12+.65)});
+      setTimeout(function(){try{ctx.close()}catch(e){}},1500)}catch(e){}}
+  function frase(n){return FRASES[n%FRASES.length]}
+  function bailar(g){g.classList.remove('baila'); void g.offsetWidth; g.classList.add('baila'); setTimeout(function(){g.classList.remove('baila')},1800); campanita()}
+  function robarBolita(g){
+    var dec=document.getElementById('md-decor'), ar=dec&&dec.querySelector('.md-arbol'); if(!dec||!ar){toast(frase(0));return}
+    var rd=dec.getBoundingClientRect(), ra=ar.getBoundingClientRect(), rg=g.getBoundingClientRect();
+    var x=ra.left-rd.left+ra.width*.38, y=ra.top-rd.top+ra.height*.44;
+    var b=document.createElement('span'); b.className='md-bolita'; b.style.left=x+'px'; b.style.top=y+'px';
+    b.style.setProperty('--dx',Math.round(rg.left-rd.left+rg.width/2-x)+'px'); dec.appendChild(b);
+    toast('🎄 ¡Se robó una bolita del arbolito!');
+    setTimeout(function(){if(b.parentNode)b.parentNode.removeChild(b); toast('😅 Era broma: la devolvió')},animar()?2700:900)}
+  function lluvia(){
+    toast('🎁 ¡Feliz Navidad de parte de Eduardo!');
+    if(!animar()||document.getElementById('md-lluvia'))return;
+    var d=document.createElement('div'); d.id='md-lluvia'; d.setAttribute('aria-hidden','true'); var em=['🎁','❄️','🎄','⭐','🎁','❄️'], h='';
+    for(var i=0;i<26;i++)h+='<span style="left:'+((i*37+5)%100)+'%;animation-delay:'+((i*.07)%1).toFixed(2)+'s;--r:'+((i*53)%360)+'deg">'+em[i%em.length]+'</span>';
+    d.innerHTML=h; document.body.appendChild(d); setTimeout(function(){if(d.parentNode)d.parentNode.removeChild(d)},3400)}
+  function mensaje(){
+    try{openModal('<h3>🎄 Un mensaje de Eduardo</h3><p style="font-size:16px;line-height:1.55;margin:10px 0 14px">'+esc(MENSAJE)+'</p>'+
+      '<p class="mini" style="text-align:right">— Eduardo</p><div class="row-btn"><button class="btn" onclick="closeModal()">¡Felices fiestas! 🎄</button></div>')}
+    catch(e){toast('🎄 '+MENSAJE)}}
   function tocarDuende(e){
     var g=e.target&&e.target.closest&&e.target.closest('.md-duende'); if(!g)return;
-    try{sessionStorage.setItem('MD_GRINCH_NO','1')}catch(x){}
-    g.classList.add('vete'); setTimeout(sacarDuende,500);
-    try{toast('😈 Vino a buscar a Eduardo… pero acá nadie se roba la Navidad 🎄')}catch(x){}}
+    var n=lsNum('MD_DUENDE_N')+1; lsNum('MD_DUENDE_N',n);
+    var hoy=''; try{hoy=hoyISO().slice(5)}catch(x){}
+    var yaMsj=false; try{yaMsj=!!sessionStorage.getItem('MD_DUENDE_MSJ')}catch(x){}
+    /* 24 y 25 de diciembre: el primer toque de la sesión es el mensaje para el equipo */
+    if((hoy==='12-24'||hoy==='12-25')&&!yaMsj){try{sessionStorage.setItem('MD_DUENDE_MSJ','1')}catch(x){} bailar(g); mensaje(); return}
+    /* cada 10 toques, el trofeo (en este aparato) */
+    if(n%10===0){bailar(g); toast('🏆 ¡Encontraste a Eduardo '+n+' veces!'); return}
+    var paso=n%5;
+    if(paso===1){bailar(g); toast(frase(Math.floor(n/5)))}
+    else if(paso===2)robarBolita(g);
+    else if(paso===3)lluvia();
+    else if(paso===4){bailar(g); toast(frase(Math.floor(n/5)+3))}
+    else mensaje()}
   function navidadMas(){
     var es=false; try{es=mdTema()==='navidad'}catch(e){}
     var viejo=document.getElementById('md-grinch'); if(viejo)viejo.parentNode.removeChild(viejo);
