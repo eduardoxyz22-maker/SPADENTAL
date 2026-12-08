@@ -7733,6 +7733,39 @@ function borrarAnticipo(id){
   try{if(DATA.some(function(x){return keyPac(x.paciente)===keyPac(nom)})||!pacVacia(pacDe(nom)))verPaciente(nom)}catch(e){}}
 
 /* El bloque de la ficha: cuánto tiene a favor y de dónde sale. */
+/* Todos los pagos del paciente, del más nuevo al más viejo: lo que pagó el
+   día de cada atención, los pagos posteriores (con su fecha real), lo que se
+   pagó con saldo a favor (no es plata nueva) y los anticipos o pagos a un
+   plan. Usa partesCobro, las mismas cuentas que «Corregir cobro» y la caja. */
+function pagosDelPaciente(nom,rs){
+  var out=[], ord=0;
+  (rs||[]).forEach(function(r){
+    var pc=partesCobro(r), srv=srvText(r)||'atención';
+    if(pc.inicial>0.009)out.push({fecha:r.fecha,ord:ord++,monto:pc.inicial,como:pc.desg.map(function(x){return x.metodo}).join(' + ')||r.metodo||'—',
+      que:'El día de la atención · '+srv,id:r.id});
+    if(pc.favor>0.009)out.push({fecha:r.fecha,ord:ord++,monto:pc.favor,como:'💜 Saldo a favor',favor:true,que:'Con lo adelantado · '+srv,id:r.id});
+    pc.cp.forEach(function(c){if(!c||!(num(c.monto)>0))return;
+      out.push({fecha:c.fecha||r.fecha,ord:ord++,monto:num(c.monto),como:c.metodo===SALDO_FAVOR?'💜 Saldo a favor':c.metodo,favor:c.metodo===SALDO_FAVOR,
+        que:'Pagó lo que debía de la atención del '+fmtFcorta(r.fecha),id:r.id})})});
+  anticiposDe(nom).forEach(function(a){if(!(num(a.acuenta)>0))return;
+    var pl=a.planId?planesDe(nom).filter(function(x){return x.id===a.planId})[0]:null;
+    out.push({fecha:a.fecha,ord:ord++,monto:num(a.acuenta),como:pagosDe(a).map(function(p){return p.metodo}).join(' + ')||a.metodo||'—',
+      que:a.planId?'Pago al plan «'+(pl?pl.nombre:'plan')+'»':'Anticipo (queda a favor)'})});
+  out.sort(function(a,b){return (b.fecha||'').localeCompare(a.fecha||'')||b.ord-a.ord});
+  return out}
+function htmlPagosPaciente(nom,rs){
+  var ps=pagosDelPaciente(nom,rs); if(!ps.length)return '';
+  var plata=ps.filter(function(p){return !p.favor}).reduce(function(a,p){return a+p.monto},0),
+      fav=ps.filter(function(p){return p.favor}).reduce(function(a,p){return a+p.monto},0);
+  var fila=function(p){return '<tr'+(p.id?' onclick="verFicha(\''+jss(p.id)+'\')"':'')+'><td>'+fmtFcorta(p.fecha)+'</td>'+
+    '<td class="num"><b>'+n0(p.monto)+'</b></td><td>'+esc(p.como)+'</td><td style="max-width:230px">'+esc(p.que)+'</td></tr>'};
+  var cab='<div class="tw" style="margin:0"><table style="min-width:0"><thead><tr><th>Fecha</th><th class="num">Bs</th><th>Cómo pagó</th><th>Por qué</th></tr></thead><tbody>';
+  var MAX=6, prim=ps.slice(0,MAX), resto=ps.slice(MAX);
+  return '<h4 id="pac-pagos" style="margin:16px 0 4px;font-size:13px;text-transform:uppercase;color:var(--gray);letter-spacing:.5px">Pagos</h4>'+
+    '<p class="mini" style="margin:0 0 6px">Pagó en total <b>'+bs(Math.round(plata*100)/100)+'</b>'+(fav>0.009?' · además '+bs(Math.round(fav*100)/100)+' con saldo a favor (no es plata nueva)':'')+
+      ' · '+ps.length+' pago'+(ps.length===1?'':'s')+'</p>'+
+    cab+prim.map(fila).join('')+'</tbody></table></div>'+
+    (resto.length?'<details style="margin-top:4px"><summary class="mini" style="cursor:pointer">Ver todos los pagos ('+ps.length+')</summary>'+cab+resto.map(fila).join('')+'</tbody></table></div></details>':'')}
 function htmlSaldoFavor(nom){
   var ants=anticiposDe(nom), usos=usosSaldoDe(nom);
   if(!ants.length&&!usos.length)return '';
@@ -9845,6 +9878,7 @@ function verPaciente(nombre){
         '<td style="max-width:190px">'+esc(srvText(r)||'—')+(sesionPillDe(r)?'<div style="margin-top:3px">'+sesionPillDe(r)+'</div>':'')+'</td><td class="num">'+n0(r.total)+'</td>'+
         '<td class="num">'+n0(r.saldo)+'</td><td>'+estadoPill(r.estado)+'</td></tr>'}).join('')+
       '</tbody></table></div>':'<div class="empty">Todavía no tiene visitas cargadas.</div>')+
+    htmlPagosPaciente(nom,rs)+
     '<div class="row-btn">'+
       (cel?'<a class="btn sm" target="_blank" rel="noopener" href="'+
         waLink(cel,txtDormido({paciente:nom,ult:(rs[0]&&rs[0].fecha)||hoy}))+'">WhatsApp</a>':'')+
@@ -14426,6 +14460,10 @@ try{
     x:'Si el paciente debe y viene (o manda un QR) a pagar, abrí su ficha y tocá «💵 Cobrar saldo». Elegí «Paga todo» o «Paga una parte» y escribí cuánto: el panel lo reparte solo entre las visitas que debe, de la más vieja a la más nueva, y te muestra cuánto queda debiendo. No hace falta cargar una visita nueva.', ayuda:/paga lo que debe/});
   ASIS_AYUDA.push({q:'¿Cómo cobro cuando un paciente paga lo que debe (todo o una parte)?', k:'cobrar saldo deuda debe pago parcial parte abono cancelar saldo pagar lo que debe sin visita qr', v:'pacientes', f:'#pc-q',
     p:['Abrí la ficha del paciente (lupa o 👥 Pacientes).','Tocá «💵 Cobrar saldo». Solo aparece si debe algo.','Elegí «Paga todo» o «Paga una parte». Si paga una parte, escribí solo lo que paga ahora.','Marcá cómo pagó (efectivo, QR, tarjeta o transferencia) y, si pagó otro día, la fecha.','Tocá «Guardar pago». Abajo ves cómo se reparte entre sus visitas y cuánto queda debiendo.','No cargues una «Nueva atención» para anotar un pago: no fue una visita.']});
+  ASIS_NOVEDADES.push({id:'pagos-ficha', f:'2026-12-08', t:'🧾 Todos los pagos del paciente, en su ficha',
+    x:'Abajo de «Visitas» ahora está «Pagos»: cada pago con su fecha, cuánto, cómo pagó y por qué (el día de la atención, lo que debía, saldo a favor o anticipo). Arriba dice cuánto pagó en total.', ayuda:/historial de pagos/});
+  ASIS_AYUDA.push({q:'¿Dónde veo el historial de pagos de un paciente?', k:'historial pagos pago pagó cuanto pago abonos cobros pagos anteriores recibo comprobante', v:'pacientes', f:'#pc-q',
+    p:['Abrí la ficha del paciente (lupa o 👥 Pacientes).','Bajá hasta «Pagos», abajo de «Visitas».','Están todos sus pagos, del más nuevo al más viejo, con la fecha, el monto, cómo pagó y por qué.','Tocá un pago para abrir su atención.']});
   ASIS_NOVEDADES.push({id:'revision-plata', f:'2026-10-29', t:'🔒 Revisión general: la plata más cuidada',
     x:'Si cerrás o borrás un plan que ya tiene pagos, te avisa cuánto queda y esa plata pasa a saldo a favor del paciente. En Caja, «No cuadran» ahora también muestra quién pagó de más. Cambiar la forma de pago de una visita ya cobrada se hace con ✏️ Corregir cobro. Con la clave que vino de fábrica no se puede borrar ni corregir: cada una entra con su clave propia.', ayuda:/plan que ya tiene pagos/});
   ASIS_AYUDA.push({q:'¿Qué pasa con la plata si cierro o borro un plan que ya tiene pagos?', k:'cerrar terminar borrar plan paquete pagos adelanto saldo a favor libre devolver plata', v:'pacientes', f:'#pc-q',
