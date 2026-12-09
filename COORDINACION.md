@@ -79,3 +79,11 @@ Pruebas: `node tests/sonri-y-permisos.cjs` → 59.
 - Apps Script `2026-10-19-a` en las dos clínicas (marca `paquetes:true`). Con el script anterior el panel funciona y avisa que falta pegarlo.
 - Sonri: 3 preguntas y 3 novedades de paquetes.
 - Reversión: volver al commit `62cee2e` (panel) y pegar el Apps Script de ese commit.
+
+## Nochebuena (24/12) — 09/12/2026
+
+Eduardo: «el 24… trabajamos y tenemos a la gente ahí para ver lo de Navidad» → «la 1, 2 y 3, y para los paneles de Mirna también».
+Bloque `NOCHEBUENA` al final de `pacientes.html` y `cosmetic/pacientes.html` (después de NAVIDAD MÁS), solo el 24/12 y con «Decoración de
+temporada» prendida (`?nochebuena=1` para verlo antes): el trineo de Papá Noel con tres renos cruza el encabezado, más nieve y una guirnalda
+de luces de colores arriba, y Sonri (cara de festejo) saluda en grande al entrar —una vez por día y aparato (`md_nb_saludo`), después de la
+pantalla de la clave— con campanitas (calla con 🔇). Solo decora. Las tres pruebas dan lo mismo que antes (130, 61 y 29).
