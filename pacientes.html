@@ -15818,15 +15818,25 @@ function mdSinTrabar(inp,nombreFn){
 
 /* ---------- 12 · aviso de versión nueva ---------- */
 var MD_VER={base:null,visto:false,t:0};
+/* La firma es el CONTENIDO del panel publicado, no las cabeceras: GitHub Pages
+   puede mandar un etag o una fecha distinta en cada pedido aunque el archivo sea
+   el mismo, y eso hacía saltar «Hay una versión nueva» a cada rato sin que se
+   hubiera publicado nada. Además, una diferencia tiene que repetirse en un
+   segundo control (90 s después) antes de avisar. */
+function mdVerHash(t){var h=2166136261; for(var i=0;i<t.length;i++){h^=t.charCodeAt(i); h=Math.imul(h,16777619)} return (h>>>0).toString(36)+'.'+t.length}
 function mdVerFirma(){
-  return fetch(location.href.split('#')[0].split('?')[0],{method:'HEAD',cache:'no-store'}).then(function(r){
-    return r.ok?(r.headers.get('etag')||r.headers.get('last-modified')||null):null}).catch(function(){return null})}
+  return fetch(location.href.split('#')[0].split('?')[0],{cache:'no-store'}).then(function(r){
+    return r.ok?r.text():null}).then(function(t){return t&&t.length>1000?mdVerHash(t):null}).catch(function(){return null})}
 function mdVerRevisar(){
-  if(MD_VER.visto||!navigator.onLine)return;
+  if(MD_VER.visto||MD_VER.revisando||!navigator.onLine||document.hidden)return;
+  MD_VER.revisando=true;
   mdVerFirma().then(function(f){
+    MD_VER.revisando=false;
     if(!f)return;
     if(MD_VER.base===null){MD_VER.base=f; return}
-    if(f!==MD_VER.base)mdVersionNueva()})}
+    if(f===MD_VER.base){MD_VER.cand=null; return}
+    if(MD_VER.cand===f){mdVersionNueva(); return}
+    MD_VER.cand=f; clearTimeout(MD_VER.tc); MD_VER.tc=setTimeout(mdVerRevisar,MD_VER.confirmarMs||90000)})}
 function mdVersionNueva(){
   if(MD_VER.visto||$('#md-version'))return;
   MD_VER.visto=true;
@@ -15836,9 +15846,22 @@ function mdVersionNueva(){
   document.body.appendChild(d);
   d.querySelector('.md-version-luego').onclick=function(){d.parentNode.removeChild(d)};
   d.querySelector('.md-version-ya').onclick=function(){
-    var aMedias=false; try{aMedias=hayAlgoAMedioCargar()||($('#v-atencion').classList.contains('on')&&!!$('#f-paciente').value.trim())}catch(e){}
-    if(aMedias){toast('Primero guardá (o cerrá) lo que estás cargando; después tocá «Actualizar ahora».',1); return}
+    /* Solo avisa si de verdad hay algo sin guardar (una atención o una cita con el
+       paciente escrito, o una atención que se está editando). Antes usaba el mismo
+       control que el refresco automático y bloqueaba con solo haber escrito en el
+       buscador o tener una ventana abierta. Lo que ya se guardó y espera subir queda
+       en este aparato y se sube solo después de actualizar. Nunca bloquea: pregunta. */
+    var sinGuardar=mdVerSinGuardar();
+    if(sinGuardar&&!confirm('Tenés '+sinGuardar+' sin guardar. Si actualizás ahora, eso se pierde.\n\n¿Actualizar igual?'))return;
     location.reload()}}
+function mdVerSinGuardar(){
+  try{
+    var on=function(id){var v=document.getElementById(id); return !!(v&&v.classList.contains('on'))};
+    var val=function(id){var i=document.getElementById(id); return i?String(i.value||'').trim():''};
+    if(on('v-atencion')&&(EDIT_ID||val('f-paciente')))return EDIT_ID?'una atención que estás editando':'una atención a medio cargar ('+val('f-paciente')+')';
+    if(on('v-cita')&&val('q-paciente'))return 'una cita a medio cargar ('+val('q-paciente')+')';
+  }catch(e){}
+  return ''}
 
 /* =====================================================================
    RONDA 4: Nueva atención, Recordatorios y Atenciones
