@@ -1,5 +1,5 @@
-/* «💵 Cobrar saldo» desde la ficha del paciente, en Chromium real, en las dos clínicas: un solo botón de
-   plata (si debe, Cobrar saldo; si no, Anticipo), pago total o parcial repartido de la visita más vieja a
+/* «💵 Registrar pago» (antes «Cobrar saldo») desde la ficha del paciente, en Chromium real, en las dos clínicas: un solo botón de
+   plata (si debe, Registrar pago; si no, Anticipo), pago total o parcial repartido de la visita más vieja a
    la más nueva, fecha del pago, caja de cada día y rechazos. .gs real en memoria, datos ficticios, sin red.
    Uso: PANEL=spa|cos node -r ./netguard.js e2e-cobrar-saldo.js */
 const { chromium } = require('playwright-core');
@@ -51,19 +51,20 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   if (process.env.SHOT) { await D.evaluate(() => { const r = [...document.querySelectorAll('#modal .row-btn')].pop(); r && r.scrollIntoView({ block: 'center' }); }); await D.waitForTimeout(200);
     await D.screenshot({ path: process.env.SHOT + '-ficha' + (SPA ? '' : '-cos') + '.png' }); }
   let bt = await botones();
-  OK('ficha con deuda: «💵 Cobrar saldo» y sin «Anticipo»', bt.some(t => t === '💵 Cobrar saldo') && !bt.some(t => /Anticipo/.test(t)), bt);
+  OK('ficha con deuda: «💵 Registrar pago» y sin «Anticipo» ni «Cobrar saldo»', bt.some(t => t === '💵 Registrar pago') && !bt.some(t => /Cobrar saldo/.test(t)) && !bt.some(t => /Anticipo/.test(t)), bt);
   await D.evaluate(() => closeModal()); await D.evaluate(() => verPaciente('Paciente Sin Deuda')); await D.waitForTimeout(400);
   bt = await botones();
-  OK('ficha sin deuda: sin «Cobrar saldo»' + (SPA ? ' y con «Anticipo»' : ''), !bt.some(t => /Cobrar saldo/.test(t)) && (bt.some(t => /Anticipo/.test(t)) === await D.evaluate(() => puedeAnticipo())), bt);
+  OK('ficha sin deuda: sin «Registrar pago»' + (SPA ? ' y con «Anticipo»' : ''), !bt.some(t => t === '💵 Registrar pago') && (bt.some(t => /Anticipo/.test(t)) === await D.evaluate(() => puedeAnticipo())), bt);
   await D.evaluate(() => closeModal());
 
   /* la ventana: viene con todo lo que debe */
   await D.evaluate(n => verPaciente(n), PAC); await D.waitForTimeout(300);
-  await tocar('Cobrar saldo'); await D.waitForTimeout(300);
-  const v0 = await D.evaluate(() => ({ m: $('#cps-m').value, res: $('#cps-res').textContent, fecha: $('#cps-fecha').value, botones: [...document.querySelectorAll('#modal button')].map(b => b.textContent.trim()) }));
+  await tocar('💵 Registrar pago'); await D.waitForTimeout(300);
+  const v0 = await D.evaluate(() => ({ h: document.querySelector('#modal h3').textContent, m: $('#cps-m').value, res: $('#cps-res').textContent, fecha: $('#cps-fecha').value, botones: [...document.querySelectorAll('#modal button')].map(b => b.textContent.trim()) }));
   OK('la ventana trae Bs 120 (todo lo que debe) y dice que queda sin deuda', v0.m === '120' && /queda sin deuda/.test(v0.res), v0);
   OK('botones propios: solo Guardar pago y Cancelar (la ✕ y «Cerrar» son de todas las ventanas)', JSON.stringify(v0.botones.filter(t => t !== '✕' && t !== 'Cerrar')) === JSON.stringify(['Guardar pago', 'Cancelar']), v0.botones);
   OK('fecha del pago: hoy', v0.fecha === '2026-11-13', v0.fecha);
+  OK('la ventana se titula «Registrar pago»', v0.h === 'Registrar pago', v0.h);
 
   /* paga una parte: 60 */
   if (process.env.SHOT) await D.locator('#modal').screenshot({ path: process.env.SHOT + '-ventana' + (SPA ? '' : '-cos') + '.png' });
@@ -84,10 +85,10 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('la caja de hoy suma 60', await caja('2026-11-13') - cajaHoy0 === 60, await caja('2026-11-13'));
   OK('un solo aviso al final, con lo que queda', /repartido en 2 visitas · queda debiendo Bs 60/.test(await toastTxt()), await toastTxt());
   bt = await botones();
-  OK('vuelve a la ficha, que sigue con «Cobrar saldo»', bt.some(t => t === '💵 Cobrar saldo'), bt);
+  OK('vuelve a la ficha, que sigue con «💵 Registrar pago»', bt.some(t => t === '💵 Registrar pago'), bt);
 
   /* más de lo que debe: no se guarda */
-  await tocar('Cobrar saldo'); await D.waitForTimeout(300);
+  await tocar('💵 Registrar pago'); await D.waitForTimeout(300);
   await D.fill('#cps-m', '61'); await D.evaluate(() => { document.querySelector('input[name="cpsmet"][value="QR"]').click(); });
   OK('escribe 61: avisa que es más de lo que debe', /más de lo que debe/.test(await D.evaluate(() => $('#cps-res').textContent)));
   await tocar('Guardar pago'); await D.waitForTimeout(400);
@@ -102,7 +103,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('confirmado: queda sin deuda', JSON.stringify(saldos()) === JSON.stringify([0, 0, 0]), saldos());
   OK('la caja del 11/11 suma 60', await caja('2026-11-11') - caja11 === 60, await caja('2026-11-11'));
   bt = await botones();
-  OK('la ficha ya no tiene «Cobrar saldo»', !bt.some(t => /Cobrar saldo/.test(t)), bt);
+  OK('la ficha ya no tiene «💵 Registrar pago»', !bt.some(t => t === '💵 Registrar pago'), bt);
   OK('sigue siendo una sola atención por visita (no se crearon visitas)', server.handle({ action: 'list' }).registros.filter(r => r.paciente === PAC).length === 5);
 
   OK('sin errores de página', !errs.length, errs);
