@@ -34,8 +34,8 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   await abrirPlan();
   let c = await P.evaluate(() => [...document.querySelectorAll('#modal .cuota-cobrar')].map(x => x.textContent.replace(/\s+/g, ' ').trim()));
   OK('las 11 cuotas sin pagar se pueden tocar', c.length === 11, c.length);
-  OK('la etiqueta «💰 Cobrar» va solo en las 2 vencidas y la próxima', c.filter(t => /Cobrar/.test(t)).length === 3 && /Cobrar/.test(c[0]) && /Cobrar/.test(c[1]) && /Cobrar/.test(c[2]) && !/Cobrar/.test(c[3]), c.map(t => /Cobrar/.test(t)));
-  OK('dice «tocá una para cobrarla»', await P.evaluate(() => /tocá una para cobrarla/.test(document.getElementById('modal').textContent)));
+  OK('la etiqueta «💰 Registrar pago» va solo en las 2 vencidas y la próxima', c.filter(t => /Registrar pago/.test(t)).length === 3 && /Registrar pago/.test(c[0]) && /Registrar pago/.test(c[1]) && /Registrar pago/.test(c[2]) && !/Registrar pago/.test(c[3]), c.map(t => /Registrar pago/.test(t)));
+  OK('dice «tocá una para registrar el pago»', await P.evaluate(() => /tocá una para registrar el pago/.test(document.getElementById('modal').textContent)));
   if (SHOT) { await P.evaluate(() => document.querySelector('#modal .cuota-cobrar').scrollIntoView({ block: 'center' })); await P.waitForTimeout(200); await P.locator('#modal').screenshot({ path: SHOT + (SPA ? '' : '-cos') + '.png' }); }
   /* tocar la cuota 2 (la 1 también está vencida): trae las dos */
   await P.evaluate(() => document.querySelectorAll('#modal .cuota-cobrar')[1].click()); await P.waitForTimeout(400);
@@ -55,7 +55,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('la siguiente (cuota 3) trae Bs 350', f.monto === '350' && f.nota === 'Cuota 3', f);
   /* sin permiso para cobrar pagos al plan: no se pueden tocar */
   await P.evaluate(() => { closeModal(); window.__pp = puedePagoPlan; puedePagoPlan = () => false; }); await abrirPlan();
-  OK('sin permiso de cobro: las cuotas no se tocan', await P.evaluate(() => !document.querySelector('#modal .cuota-cobrar') && !/tocá una para cobrarla/.test(document.getElementById('modal').textContent)));
+  OK('sin permiso de cobro: las cuotas no se tocan', await P.evaluate(() => !document.querySelector('#modal .cuota-cobrar') && !/tocá una para registrar el pago/.test(document.getElementById('modal').textContent)));
   OK('sin errores de página', !errs.length, errs);
   OK('sin pedidos a la red real', !red.length, red);
   await b.close();

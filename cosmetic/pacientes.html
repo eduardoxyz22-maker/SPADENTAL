@@ -7141,19 +7141,19 @@ function txtCuota(x){
 function cuotasHtml(plan,nombre){
   var cs=estadoCuotas(plan); if(!cs.length)return '';
   var ic={pagada:'✅',parcial:'🟡',pendiente:'·'};
-  /* una cuota sin pagar se toca y se cobra ahí mismo (mismo cobro que «💰 Pago adelantado o cuota») */
+  /* una cuota sin pagar se toca y se registra su pago ahí mismo (mismo cobro que «💰 Pago adelantado o cuota») */
   var cobra=!!nombre&&plan.estado==='activo'&&puedePagoPlan(nombre,plan.id);
   var prox=cs.filter(function(c){return c.estado!=='pagada'&&!c.vencida})[0];   /* la etiqueta va solo en las vencidas y la próxima; todas se pueden tocar */
-  return '<div style="margin-top:10px"><div class="mini" style="margin-bottom:4px">Cuotas'+(cobra&&cs.some(function(c){return c.estado!=='pagada'})?' · tocá una para cobrarla':'')+'</div>'+
+  return '<div style="margin-top:10px"><div class="mini" style="margin-bottom:4px">Cuotas'+(cobra&&cs.some(function(c){return c.estado!=='pagada'})?' · tocá una para registrar el pago':'')+'</div>'+
     cs.map(function(c){
       var tocar=cobra&&c.estado!=='pagada';
       return '<div class="ses'+(c.estado==='pagada'?' ok':'')+(tocar?' cuota-cobrar':'')+'"'+
-        (tocar?' role="button" tabindex="0" title="Cobrar esta cuota" style="cursor:pointer" onkeydown="if(event.key===\'Enter\')this.click()" onclick="cobrarCuota(\''+jss(nombre)+'\',\''+jss(plan.id)+'\','+c.n+')"':'')+'>'+
+        (tocar?' role="button" tabindex="0" title="Registrar el pago de esta cuota" style="cursor:pointer" onkeydown="if(event.key===\'Enter\')this.click()" onclick="cobrarCuota(\''+jss(nombre)+'\',\''+jss(plan.id)+'\','+c.n+')"':'')+'>'+
         '<div class="n">'+(c.estado==='pagada'?'✓':c.n)+'</div>'+
         '<div class="d">'+bs(c.monto)+
           (c.estado==='parcial'?' <span class="pill warn">pagó '+bs(c.cubierto)+'</span>':'')+
           (c.vencida?' <span class="pill bad">venció hace '+c.dias+' días</span>':'')+
-          (tocar&&(c.vencida||c===prox)?' <span class="pill ok" style="margin-left:4px">💰 Cobrar</span>':'')+
+          (tocar&&(c.vencida||c===prox)?' <span class="pill ok" style="margin-left:4px">💰 Registrar pago</span>':'')+
           '<div class="mini">'+ic[c.estado]+' '+fmtF(c.fecha)+'</div></div></div>'}).join('')+
     '</div>'}
 /* Cobrar una cuota desde la lista: abre el mismo «Registrar pago al plan» con el
@@ -7169,7 +7169,7 @@ function cobrarCuota(nombre,planId,n){
   if(m)m.value=monto;
   var lista=antes.map(function(c){return c.n}).join(', ').replace(/, (\d+)$/,' y $1');
   if(nt&&!nt.value)nt.value=antes.length===1?'Cuota '+antes[0].n:'Cuotas '+lista;
-  if(antes.length>1)toast('Se cobran juntas las cuotas '+lista+': los pagos cubren las cuotas en orden.')}
+  if(antes.length>1)toast('Se registran juntas las cuotas '+lista+': los pagos cubren las cuotas en orden.')}
 
 /* Al guardar una atención enlazada a un plan, la sesión que estaba
    pendiente pasa a hecha y queda apuntando a esa atención. Editar la
@@ -14505,10 +14505,10 @@ try{
     x:'Abajo de «Visitas» ahora está «Pagos»: cada pago con su fecha, cuánto, cómo pagó y por qué (el día de la atención, lo que debía, saldo a favor o anticipo). Arriba dice cuánto pagó en total.', ayuda:/historial de pagos/});
   ASIS_AYUDA.push({q:'¿Dónde veo el historial de pagos de un paciente?', k:'historial pagos pago pagó cuanto pago abonos cobros pagos anteriores recibo comprobante', v:'pacientes', f:'#pc-q',
     p:['Abrí la ficha del paciente (lupa o 👥 Pacientes).','Bajá hasta «Pagos», abajo de «Visitas».','Están todos sus pagos, del más nuevo al más viejo, con la fecha, el monto, cómo pagó y por qué.','Tocá un pago para abrir su atención.']});
-  ASIS_NOVEDADES.push({id:'cobrar-cuota', f:'2026-12-09', t:'💰 Cobrar una cuota tocándola',
-    x:'En el plan, abajo en «Cuotas», tocá la cuota que paga: se abre el cobro con el monto puesto. Si había cuotas anteriores sin pagar, se suman (los pagos cubren las cuotas en orden).', ayuda:/cobro una cuota/});
-  ASIS_AYUDA.push({q:'¿Cómo cobro una cuota de un plan?', k:'cuota cuotas plan ortodoncia mensualidad pagar cuota cobrar cuota vencida', v:'pacientes', f:'#pc-q',
-    p:['Abrí la ficha del paciente y el plan (🦷 Planes).','Bajá hasta «Cuotas» y tocá la que paga: las vencidas y la próxima dicen «💰 Cobrar».','Se abre el cobro con el monto puesto. Marcá cómo pagó y tocá «Guardar pago».','La cuota queda pagada sola. Si había cuotas anteriores sin pagar, se cobran juntas.']});
+  ASIS_NOVEDADES.push({id:'cobrar-cuota', f:'2026-12-09', t:'💰 Registrar el pago de una cuota tocándola',
+    x:'En el plan, abajo en «Cuotas», tocá la cuota que paga: se abre «Registrar pago» con el monto puesto. Si había cuotas anteriores sin pagar, se suman (los pagos cubren las cuotas en orden).', ayuda:/pago de una cuota/});
+  ASIS_AYUDA.push({q:'¿Cómo registro el pago de una cuota de un plan?', k:'cuota cuotas plan ortodoncia mensualidad pagar cuota cobrar cuota vencida', v:'pacientes', f:'#pc-q',
+    p:['Abrí la ficha del paciente y el plan (🦷 Planes).','Bajá hasta «Cuotas» y tocá la que paga: las vencidas y la próxima dicen «💰 Registrar pago».','Se abre el pago con el monto puesto. Marcá cómo pagó y tocá «Guardar pago».','La cuota queda pagada sola. Si había cuotas anteriores sin pagar, se registran juntas.']});
   ASIS_NOVEDADES.push({id:'revision-plata', f:'2026-10-29', t:'🔒 Revisión general: la plata más cuidada',
     x:'Si cerrás o borrás un plan que ya tiene pagos, te avisa cuánto queda y esa plata pasa a saldo a favor del paciente. En Caja, «No cuadran» ahora también muestra quién pagó de más. Cambiar la forma de pago de una visita ya cobrada se hace con ✏️ Corregir cobro. Con la clave que vino de fábrica no se puede borrar ni corregir: cada una entra con su clave propia.', ayuda:/plan que ya tiene pagos/});
   ASIS_AYUDA.push({q:'¿Qué pasa con la plata si cierro o borro un plan que ya tiene pagos?', k:'cerrar terminar borrar plan paquete pagos adelanto saldo a favor libre devolver plata', v:'pacientes', f:'#pc-q',
