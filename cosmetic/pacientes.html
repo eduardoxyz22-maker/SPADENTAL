@@ -8000,8 +8000,14 @@ function acumularPanel(rows){
     var tot=0,cobr=0,sal=0;
     rows.forEach(function(r){
       var k=keyPac(r.paciente);
+      cobr+=num(r.acuenta); sal+=num(r.saldo);
+      /* producción = solo lo atendido: una ficha que nunca vino (cita, «No asistió», canceló) no es
+         un paciente atendido ni cuenta en su canal, su doctora o su mes (auditoría del 11/12) */
+      if(!visitaReal(r)){
+        if(r.estado==='No asistió'){var pf=r.profesional||'Sin asignar'; if(!prof[pf])prof[pf]={n:0,bs:0,pac:{},falta:0}; prof[pf].falta++}
+        return}
       if(k)pacs[k]=1;
-      tot+=num(r.total); cobr+=num(r.acuenta); sal+=num(r.saldo);
+      tot+=num(r.total);
       var c=r.canal||'Sin dato';
       if(!canal[c])canal[c]={pac:{},n:0,bs:0};
       if(k)canal[c].pac[k]=1; canal[c].n++; canal[c].bs+=num(r.total);
@@ -8022,7 +8028,6 @@ function acumularPanel(rows){
       var p=r.profesional||'Sin asignar';
       if(!prof[p])prof[p]={n:0,bs:0,pac:{},falta:0};
       prof[p].n++; prof[p].bs+=num(r.total); if(k)prof[p].pac[k]=1;
-      if(r.estado==='No asistió')prof[p].falta++;
       if(r.fecha){
         var d=DOW[parseISO(r.fecha).getDay()]; dow[d]=(dow[d]||0)+1;
         if(!porDia[r.fecha])porDia[r.fecha]={n:0,bs:0}; porDia[r.fecha].n++; porDia[r.fecha].bs+=num(r.total);
@@ -8224,7 +8229,7 @@ function renderPanel(){
       return {k:k,v:buckets[k],lbl:buckets[k]+' pac.'}}));
 
     var porPac={};
-    rows.forEach(function(r){
+    rows.filter(visitaReal).forEach(function(r){
       var k=(r.paciente||'').trim(); if(!k)return;
       if(!porPac[k])porPac[k]={bs:0,n:0};
       porPac[k].bs+=num(r.total); porPac[k].n++});
@@ -8240,7 +8245,8 @@ function renderPanel(){
     var citas=todo.filter(function(r){return r.origen==='Programada'});
     var espont=todo.filter(function(r){return r.origen==='Espontánea'});
     var sinDato=todo.filter(function(r){return !r.origen});
-    var resueltas=citas.filter(function(r){return r.estado!=='Agendada'});
+    /* la cita reprogramada no entra en la tasa: cuenta la nueva (misma regla que el Informe del mes) */
+    var resueltas=citas.filter(function(r){return r.estado!=='Agendada'&&r.estado!=='Reprogramó'});
     var vino=citas.filter(function(r){return r.estado==='Atendido'}).length;
     var noVino=citas.filter(function(r){return r.estado==='No asistió'}).length;
     var canceló=citas.filter(function(r){return r.estado==='Canceló'}).length;
@@ -8251,7 +8257,7 @@ function renderPanel(){
 
     $('#p-ag-kpis').innerHTML=
       '<div class="kpi acc"><div class="k">Citas agendadas</div><div class="v">'+n0(citas.length)+'</div><div class="d">'+n0(pend)+' todavía sin resolver</div></div>'+
-      '<div class="kpi"><div class="k">Tasa de asistencia</div><div class="v">'+asist+'%</div><div class="d">'+n0(vino)+' de '+n0(resueltas.length)+' resueltas</div></div>'+
+      '<div class="kpi"><div class="k">Tasa de asistencia</div><div class="v">'+asist+'%</div><div class="d">'+n0(vino)+' de '+n0(resueltas.length)+' resueltas'+(reprog?' · sin las '+n0(reprog)+' reprogramadas':'')+'</div></div>'+
       '<div class="kpi"><div class="k">No asistieron</div><div class="v" style="color:var(--clay)">'+n0(noVino)+'</div><div class="d">'+(resueltas.length?Math.round(noVino/resueltas.length*100):0)+'% de las citas</div></div>'+
       '<div class="kpi"><div class="k">Cancelaron</div><div class="v">'+n0(canceló)+'</div><div class="d">avisaron antes</div></div>'+
       '<div class="kpi"><div class="k">Reprogramaron</div><div class="v">'+n0(reprog)+'</div><div class="d">movieron la fecha</div></div>'+
@@ -12595,7 +12601,7 @@ function imprimirInforme(){
   var cobr=totalCobros(caja);
   var sal=rows.reduce(function(a,r){return a+num(r.saldo)},0);
   var pacs={};
-  rows.forEach(function(r){var k=keyPac(r.paciente); if(k)pacs[k]=1});
+  at.forEach(function(r){var k=keyPac(r.paciente); if(k)pacs[k]=1});   /* pacientes atendidos: solo visitas reales */
   var nuevos=nuevosDelPeriodo(rows);
 
   /* por doctora: solo lo atendido — un "no asistió" no es trabajo hecho */
@@ -12609,7 +12615,7 @@ function imprimirInforme(){
 
   /* top servicios */
   var serv={};
-  rows.forEach(function(r){(r.servicios||[]).forEach(function(s2){
+  at.forEach(function(r){(r.servicios||[]).forEach(function(s2){   /* lo hecho, no lo previsto en una cita */
     if(!s2.nom)return; var q=num(s2.cant)||1;
     if(!serv[s2.nom])serv[s2.nom]={n:0,bs:0};
     serv[s2.nom].n+=q; serv[s2.nom].bs+=num(s2.precio)*q})});
@@ -13157,11 +13163,11 @@ function exportXlsx(rows,nombre){
   if(!esAdmin()){toast('Ese Excel es de la dueña y de recepción 🔐',1);return}
   if(!rows.length){toast('No hay datos para exportar',1);return}
 
-  var atendidas=rows.filter(function(r){return r.estado==='Atendido'});
+  var atendidas=rows.filter(visitaReal);
   var pacs={};
-  rows.forEach(function(r){var k=keyPac(r.paciente); if(k)pacs[k]=1});
+  atendidas.forEach(function(r){var k=keyPac(r.paciente); if(k)pacs[k]=1});
   var nuevos=nuevosDelPeriodo(rows);
-  var tot=rows.reduce(function(a,r){return a+num(r.total)},0);
+  var tot=atendidas.reduce(function(a,r){return a+num(r.total)},0);
   var cobr=rows.reduce(function(a,r){return a+num(r.acuenta)},0);
   var sal=rows.reduce(function(a,r){return a+num(r.saldo)},0);
   var noAsist=rows.filter(function(r){return r.estado==='No asistió'}).length;
@@ -13172,8 +13178,10 @@ function exportXlsx(rows,nombre){
     var k=keyPac(r.paciente);
     var p=r.profesional||'Sin asignar';
     if(!prof[p])prof[p]={n:0,bs:0,pac:{},falta:0};
-    prof[p].n++; prof[p].bs+=num(r.total); if(k)prof[p].pac[k]=1;
     if(r.estado==='No asistió')prof[p].falta++;
+    /* producción: solo lo atendido (las citas, canceladas y «No asistió» siguen en el detalle) */
+    if(!visitaReal(r))return;
+    prof[p].n++; prof[p].bs+=num(r.total); if(k)prof[p].pac[k]=1;
     var c=r.canal||'Sin dato';
     if(!canal[c])canal[c]={n:0,bs:0,pac:{}};
     canal[c].n++; canal[c].bs+=num(r.total); if(k)canal[c].pac[k]=1;
@@ -13208,7 +13216,7 @@ function exportXlsx(rows,nombre){
   var pArr=Object.keys(prof).sort(function(a,b){return prof[b].bs-prof[a].bs});
   pArr.forEach(function(k){var d=prof[k];
     P.push([k,d.n,Object.keys(d.pac).length,celda(d.bs,'bs'),d.falta])});
-  P.push([celda('TOTAL','totalTexto'),celda(rows.length,'totalNum'),
+  P.push([celda('TOTAL','totalTexto'),celda(atendidas.length,'totalNum'),
           celda(Object.keys(pacs).length,'totalNum'),celda(tot,'totalBs'),celda(noAsist,'totalNum')]);
   P.push([]);
 
