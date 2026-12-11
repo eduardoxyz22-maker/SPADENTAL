@@ -1,0 +1,141 @@
+name: Publicar los Apps Script (Spa y Cosmetic)
+
+# 🚀 (11/12/2026; dueño: «enseñame a configurar para que tu modifiques los apps script como hice con mi panel»). Mismo esquema que Multiespumas.
+# Cuándo corre:
+#   • cuando se sube la rama «publicar-apps-script» (Claude la sube SOLO con el OK del dueño), o
+#   • a mano: Actions → «Publicar los Apps Script» → Run workflow.
+# Qué hace, en cada clínica: baja el proyecto de Google (`clasp pull`, queda como copia de seguridad 30 días); si el código es IGUAL
+# al del repositorio no toca nada; si cambió, reemplaza SOLO el archivo principal (el manifiesto y cualquier otro archivo no se tocan),
+# lo sube, crea una versión y la pone en la implementación de siempre (la dirección /exec que usa el panel NO cambia).
+# Al final le pregunta a cada servidor qué versión contesta (acción «info»: no lee pacientes ni escribe nada).
+#
+# 🔐 Repositorio PÚBLICO: nada de claves ni IDs de proyecto en el código. Secretos de GitHub:
+#    CLASPRC_JSON (el mismo de Multiespumas: ~/.clasprc.json de `npx @google/clasp@2.4.2 login` con la cuenta dueña de los scripts),
+#    APPS_SCRIPT_ID_SPA y APPS_SCRIPT_ID_COS (⚙️ Configuración del proyecto → ID de la secuencia de comandos).
+#    La implementación sale de SHEETS_URL de cada pacientes.html (ya es pública). El registro no imprime IDs largos.
+# ↩️ Volver atrás: subir la versión anterior del .gs (git) por este mismo camino, o en Google: Implementar → Administrar implementaciones → versión anterior.
+on:
+  push:
+    branches: [publicar-apps-script]
+  workflow_dispatch:
+    inputs:
+      clinicas:
+        description: 'Qué clínicas: spa, cos o spa,cos'
+        required: true
+        default: 'spa,cos'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publicar-apps-script
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        clinica: [spa, cos]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: ¿Esta clínica va?
+        id: va
+        env:
+          CLINICAS: ${{ inputs.clinicas || 'spa,cos' }}
+        run: |
+          case ",$(echo "$CLINICAS" | tr -d ' ')," in *",${{ matrix.clinica }},"*) echo "si=1" >> "$GITHUB_OUTPUT";; *) echo "si=0" >> "$GITHUB_OUTPUT"; echo "No se pidió ${{ matrix.clinica }}";; esac
+
+      - name: Revisar el .gs del repositorio
+        if: steps.va.outputs.si == '1'
+        id: gs
+        run: |
+          set -e
+          if [ "${{ matrix.clinica }}" = spa ]; then GS=google-apps-script-pacientes.gs; HTML=pacientes.html; ID=spadental; else GS=cosmetic/google-apps-script-pacientes.gs; HTML=cosmetic/pacientes.html; ID=cosmetic; fi
+          cp "$GS" "$RUNNER_TEMP/chk.js" && node --check "$RUNNER_TEMP/chk.js"
+          V=$(sed -n "s/^var VERSION_SCRIPT *= *'\([^']*\)'.*/\1/p" "$GS" | head -1)
+          C=$(sed -n "s/^var CLINICA_ID *= *'\([^']*\)'.*/\1/p" "$GS" | head -1)
+          [ -n "$V" ] || { echo "❌ El .gs no tiene VERSION_SCRIPT"; exit 1; }
+          [ "$C" = "$ID" ] || { echo "❌ CLINICA_ID del .gs es «$C» y esta clínica es «$ID»: no se publica en la clínica equivocada"; exit 1; }
+          URL=$(grep -o "https://script.google.com/macros/s/[^']*/exec" "$HTML" | head -1)
+          DEP=$(printf '%s' "$URL" | sed -n 's#.*/macros/s/\([^/]*\)/exec.*#\1#p')
+          [ -n "$DEP" ] || { echo "❌ No encontré SHEETS_URL en $HTML"; exit 1; }
+          echo "gs=$GS" >> "$GITHUB_OUTPUT"; echo "version=$V" >> "$GITHUB_OUTPUT"; echo "url=$URL" >> "$GITHUB_OUTPUT"; echo "dep=$DEP" >> "$GITHUB_OUTPUT"
+          echo "Versión del repositorio para ${{ matrix.clinica }}: $V"
+
+      - name: Bajar el proyecto de Google (copia de seguridad)
+        if: steps.va.outputs.si == '1'
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          ID_SPA: ${{ secrets.APPS_SCRIPT_ID_SPA }}
+          ID_COS: ${{ secrets.APPS_SCRIPT_ID_COS }}
+        run: |
+          set -e
+          if [ "${{ matrix.clinica }}" = spa ]; then SCRIPT_ID="$ID_SPA"; else SCRIPT_ID="$ID_COS"; fi
+          [ -n "$CLASPRC_JSON" ] || { echo "❌ Falta el secreto CLASPRC_JSON"; exit 1; }
+          [ -n "$SCRIPT_ID" ] || { echo "❌ Falta el secreto APPS_SCRIPT_ID_$(echo ${{ matrix.clinica }} | tr a-z A-Z)"; exit 1; }
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          mkdir -p "$RUNNER_TEMP/gas" && cd "$RUNNER_TEMP/gas"
+          printf '{"scriptId":"%s"}' "$SCRIPT_ID" > .clasp.json
+          npx --yes @google/clasp@2.4.2 pull 2>&1 | sed 's/[A-Za-z0-9_-]\{40,\}/<id>/g'
+          echo "Archivos del proyecto:"; ls -1 | grep -v '^\.clasp\.json$'
+          mkdir -p "$RUNNER_TEMP/respaldo" && cp -r . "$RUNNER_TEMP/respaldo/" && rm -f "$RUNNER_TEMP/respaldo/.clasp.json"
+
+      - name: Guardar la copia de seguridad (30 días)
+        if: steps.va.outputs.si == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-apps-script-${{ matrix.clinica }}
+          path: ${{ runner.temp }}/respaldo
+          retention-days: 30
+
+      - name: Si cambió, subir y poner en la implementación de siempre
+        if: steps.va.outputs.si == '1'
+        run: |
+          set -e
+          cd "$RUNNER_TEMP/gas"
+          # el archivo principal es el que tiene «var CLINICA_ID»; tiene que haber uno solo
+          PRINC=$(grep -l "^var CLINICA_ID" -- *.js *.gs 2>/dev/null || true)
+          [ "$(printf '%s\n' "$PRINC" | grep -c .)" = 1 ] || { echo "❌ No encuentro un único archivo principal en el proyecto: no toco nada"; exit 1; }
+          if [ "${{ matrix.clinica }}" = spa ]; then ESPERO=spadental; else ESPERO=cosmetic; fi
+          EN_GOOGLE=$(sed -n "s/^var CLINICA_ID *= *'\([^']*\)'.*/\1/p" "$PRINC" | head -1)
+          [ "$EN_GOOGLE" = "$ESPERO" ] || { echo "❌ El proyecto de Google es de «$EN_GOOGLE» y esta clínica es «$ESPERO»: revisá el secreto del ID. No toco nada"; exit 1; }
+          if cmp -s <(tr -d '\r' < "$PRINC") "$GITHUB_WORKSPACE/${{ steps.gs.outputs.gs }}"; then
+            echo "✅ Google ya tiene exactamente este código: no hace falta publicar nada"; exit 0; fi
+          cp "$GITHUB_WORKSPACE/${{ steps.gs.outputs.gs }}" "$PRINC"
+          npx --yes @google/clasp@2.4.2 push -f 2>&1 | sed 's/[A-Za-z0-9_-]\{40,\}/<id>/g'
+          SALIDA=$(npx --yes @google/clasp@2.4.2 version "${{ steps.gs.outputs.version }}" 2>&1 | sed 's/[A-Za-z0-9_-]\{40,\}/<id>/g')
+          echo "$SALIDA"
+          N=$(echo "$SALIDA" | sed -n 's/.*[Cc]reated version \([0-9][0-9]*\).*/\1/p' | tail -1)
+          [ -n "$N" ] || { echo "❌ No pude leer el número de versión creada"; exit 1; }
+          npx --yes @google/clasp@2.4.2 deploy -i "${{ steps.gs.outputs.dep }}" -V "$N" -d "${{ steps.gs.outputs.version }}" 2>&1 | sed 's/[A-Za-z0-9_-]\{40,\}/<id>/g'
+          echo "✅ Versión $N de Google puesta en la implementación de siempre"
+
+      - name: Preguntarle al servidor qué versión contesta
+        if: steps.va.outputs.si == '1'
+        env:
+          URL: ${{ steps.gs.outputs.url }}
+          ESPERADA: ${{ steps.gs.outputs.version }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, time, urllib.request
+          url, esperada, ultima = os.environ["URL"], os.environ["ESPERADA"], None
+          for i in range(6):
+              try:
+                  req = urllib.request.Request(url, data=json.dumps({"action": "info"}).encode(), headers={"Content-Type": "text/plain;charset=utf-8"})
+                  ultima = json.loads(urllib.request.urlopen(req, timeout=90).read().decode("utf-8", "replace")).get("version")
+                  if ultima == esperada: break
+              except Exception as e:
+                  ultima = "sin respuesta (%s)" % type(e).__name__
+              time.sleep(15)
+          print("versión que contesta el servidor:", ultima, "· esperada:", esperada)
+          raise SystemExit(0 if ultima == esperada else 1)
+          PY
