@@ -15050,7 +15050,7 @@ function mdCierre(){
       (sinSubir?'<p class="hint" style="margin:8px 0 0">Hay '+sinSubir+' registro'+(sinSubir===1?'':'s')+' de este aparato sin subir a la nube: lo cargado en otros aparatos puede no estar sumado todavía.</p>':'')+
       '<p class="hint" style="margin:8px 0 0">Es el efectivo que entró ese día menos el que salió por egresos. Lo contado queda solo en este aparato: no cambia ningún cobro.</p></div></div>';
   var inp=$('#md-contado');
-  if(inp)inp.onchange=function(){var v=String(inp.value).replace(',','.').trim(); mdPref('CIERRE_'+dia,v===''?'':+v); mdCierre()}}
+  if(inp)inp.onchange=function(){var L=mdLeerMonto(inp.value); if(!L.ok&&!L.vacio){toast(L.msg,1); return} mdPref('CIERRE_'+dia,L.ok?L.v:''); mdCierre()}}
 
 /* ---------- G · el panel de la dueña, a la vista ---------- */
 function mdPanelVisual(){
@@ -18154,13 +18154,24 @@ function mdCierre(){
     '<div class="md-ci-tira-t">Últimos cierres</div><div class="md-ci-tira" id="md-ci-tira">'+(tira||'<span class="mini">Todavía no hay cierres guardados en la hoja.</span>')+'</div>';
   var inp=$('#md-contado');
   if(inp){inp.oninput=function(){mdCiVivo()}; inp.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault(); mdCiCerrar()}}}}
+/* El efectivo contado: un solo lector para lo que se ve y lo que se guarda (antes «1.500» se leía 1,50).
+   Vale 1500 · 1.500 · 1500,50 · 1.500,50 · y 1500.50 (un punto con 1 o 2 cifras al final es decimal).
+   No vale lo ambiguo o mal agrupado (1,500 · 15.0000 · 1500,505), ni vacío: se rechaza, nunca se vuelve cero. */
+function mdLeerMonto(v){
+  var t=String(v==null?'':v).replace(/bs\.?/ig,'').replace(/\s/g,'');
+  if(t==='')return {ok:false,vacio:true,msg:'Contá el efectivo y escribí cuánto hay'};
+  var bien=/^\d+$/.test(t)||/^\d+,\d{1,2}$/.test(t)||/^\d{1,3}(\.\d{3})+$/.test(t)||/^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(t)||/^\d+\.\d{1,2}$/.test(t);
+  if(!bien)return {ok:false,msg:'No entiendo «'+t+'»: escribilo como 1500 o 1.500,50'};
+  return {ok:true,v:Math.round(num(t)*100)/100}}
 /* el semáforo se mueve mientras se escribe, sin guardar nada todavía */
 function mdCiVivo(){
   var inp=$('#md-contado'), m=$('#md-ci-msg'), s=$('#md-cierre .md-semaforo'); if(!inp||!m||!s)return;
-  var v=String(inp.value).replace(',','.').trim(), hay=v!==''&&!isNaN(+v), esperado=num(($('#md-ci-esp')||{}).getAttribute&&$('#md-ci-esp').getAttribute('data-v'));
-  var dif=hay?Math.round((+v-esperado)*100)/100:0, luz=!hay?'gris':(Math.abs(dif)<0.5?'verde':'rojo'), sinSubir=pend().length;
-  m.className='md-cierre-m '+luz; m.textContent=!hay?'Contá el efectivo de la caja y anotalo acá.':(luz==='verde'?'Cuadra. No falta ni sobra.':(dif<0?'Faltan '+bs(-dif)+' en la caja.':'Sobran '+bs(dif)+' en la caja.'));
+  var L=mdLeerMonto(inp.value), hay=L.ok, esperado=num(($('#md-ci-esp')||{}).getAttribute&&$('#md-ci-esp').getAttribute('data-v'));
+  var dif=hay?Math.round((L.v-esperado)*100)/100:0, luz=!hay?'gris':(Math.abs(dif)<0.5?'verde':'rojo'), sinSubir=pend().length;
+  m.className='md-cierre-m '+luz; m.textContent=!hay?(L.vacio?'Contá el efectivo de la caja y anotalo acá.':L.msg+'.'):(luz==='verde'?'Cuadra. No falta ni sobra.':(dif<0?'Faltan '+mdBs2(-dif)+' en la caja.':'Sobran '+mdBs2(dif)+' en la caja.'));
   s.querySelector('.r').classList.toggle('on',luz==='rojo'); s.querySelector('.a').classList.toggle('on',luz!=='rojo'&&!!sinSubir); s.querySelector('.v').classList.toggle('on',luz==='verde'&&!sinSubir)}
+/* con centavos cuando los hay: «Bs 1.498,50», no «Bs 1.499» */
+function mdBs2(n){n=Math.round(num(n)*100)/100; return 'Bs '+n.toLocaleString('es-BO',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2})}
 function mdCiIrA(dia){
   var rg=$('#c-rango'), cd=$('#c-dia'); if(!rg||!cd)return;
   rg.value='dia'; rg.dispatchEvent(new Event('change',{bubbles:true})); cd.value=dia; cd.dispatchEvent(new Event('change',{bubbles:true}));
@@ -18169,9 +18180,9 @@ function mdCiIrA(dia){
 function mdCiCerrar(){
   if(!esAdmin())return;
   var dia=mdCierreDia(), inp=$('#md-contado'); if(!inp)return;
-  var v=String(inp.value).replace(',','.').trim();
-  if(v===''||isNaN(+v)){toast('Contá el efectivo y escribí cuánto hay',1); inp.focus(); return}
-  var esperado=mdEfectivoDia(dia), contado=Math.round(+v*100)/100, dif=Math.round((contado-esperado)*100)/100;
+  var L=mdLeerMonto(inp.value);
+  if(!L.ok){toast(L.msg,1); inp.focus(); return}
+  var esperado=mdEfectivoDia(dia), contado=L.v, dif=Math.round((contado-esperado)*100)/100;
   var nota=String(($('#md-ci-nota')||{}).value||'').trim().slice(0,2000);   /* la nota trae también lo anotado al borrar un cobro: no se recorta */
   var rec={fecha:dia,contado:contado,esperado:esperado,diferencia:dif,quien:mdCiQuien(),nota:nota};
   mdPref('CIERRE_'+dia,contado);   /* el cierre local de antes sigue, por si el script es viejo */
@@ -18363,8 +18374,8 @@ function mdAccVibrar(){try{if(navigator.vibrate)navigator.vibrate(12)}catch(e){}
     try{var ov=$('#ov'); if(!ov||!ov.classList.contains('on'))mdAccVibrar()}catch(e){} return r}}
   /* cerrar la caja: «Cerrar el día» (parte 40) o, si no está, anotar el efectivo contado */
   if(typeof mdCiCerrar==='function'){var _cc=mdCiCerrar; mdCiCerrar=function(){
-    var i=$('#md-contado'), v=i?String(i.value).replace(',','.').trim():'';
-    var r=_cc.apply(this,arguments); try{if(v!==''&&!isNaN(+v))mdAccVibrar()}catch(e){} return r}}
+    var i=$('#md-contado'), ok=i?mdLeerMonto(i.value).ok:false;
+    var r=_cc.apply(this,arguments); try{if(ok)mdAccVibrar()}catch(e){} return r}}
   else if(typeof mdCierre==='function'){var _mc=mdCierre; mdCierre=function(){var r=_mc.apply(this,arguments);
     try{var i=$('#md-contado'); if(i&&!i.getAttribute('data-md-acc')){i.setAttribute('data-md-acc','1'); i.addEventListener('change',function(){if(String(i.value).trim()!=='')mdAccVibrar()})}}catch(e){} return r}}})();
 
