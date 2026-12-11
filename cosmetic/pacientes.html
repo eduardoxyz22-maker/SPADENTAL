@@ -9575,6 +9575,7 @@ function aplicarPago(r,m,met,pago){
    el saldo de cada atención y el servidor siguen cuadrando.
    ===================================================================== */
 var PAGO_LOTE=false;
+var PAGO_LOTE_MOTIVO=null;   // el motivo (día cerrado) que vale para todas las partes de un pago repartido
 function deudasDe(nombre){
   var k=keyPac(nombre);
   return DATA.filter(function(r){return keyPac(r.paciente)===k&&esAtencion(r)&&num(r.saldo)>0.009&&esMia(r)})
@@ -9634,6 +9635,14 @@ function guardarSaldoPaciente(nombre){
   if(R.sobra>0.009){toast('El pago supera lo que debe'+(ds.some(function(r){return r.fecha>fecha})?' hasta esa fecha':'')+' ('+bs(m-R.sobra)+').',1);return}
   if(CONNECTED&&R.partes.some(function(x){return hayPendiente(x.r.id)})){toast('Una de esas visitas tiene cambios pendientes. Esperá a que termine de sincronizar antes de registrar el pago.',1);return}
   if(fecha<hoyPago()&&!confirm('Este pago entrará a la caja del '+fmtF(fecha)+', no a la de hoy. Las visitas siguen con su fecha. ¿Confirmás que se cobró ese día?'))return;
+  /* con la caja de ese día ya cerrada: un solo motivo para todo el reparto, mostrándolo entero.
+     Si se cancela, no se guarda ninguna parte (antes pedía uno por visita y quedaba a medias). */
+  PAGO_LOTE_MOTIVO=null;
+  try{if(esAdmin()&&typeof mdCiCerrado==='function'&&mdCiCerrado(fecha)){
+    var detalle=R.partes.map(function(x){return '· '+bs(x.m)+' a la visita del '+fmtF(x.r.fecha)}).join('\n');
+    var nota=mdCiMotivo(fecha,'Este pago de '+bs(m)+' entra en esa caja y se reparte así:\n'+detalle+'\nSe guarda todo o nada.');
+    if(nota===null)return;
+    PAGO_LOTE_MOTIVO=nota}}catch(e){PAGO_LOTE_MOTIVO=null}
   PAGO_EN_CURSO=true;
   var ids=R.partes.map(function(x){return x.r.id});
   /* una sola lectura del servidor para todas: si otro equipo cobró algo, se reparte sobre lo que de verdad queda */
@@ -9653,9 +9662,11 @@ function guardarSaldoPaciente(nombre){
       (R2.sobra>0.009?' · '+bs(R2.sobra)+' no se cobraron: ya debía menos (otro equipo cobró antes)':''),R2.sobra>0.009?1:0);
     try{verPaciente(nombre)}catch(e){}
     return Promise.all(envios).then(function(rs){
-      if(rs.some(function(x){return !x}))toast('Pago guardado en este aparato, pendiente de confirmar en la hoja. No lo cargues de nuevo.',1)});
+      /* si la hoja confirmó solo una parte: qué quedó guardado y qué espera (se reintenta solo, con el mismo pago: no se duplica) */
+      var falta=rs.filter(function(x){return !x}).length;
+      if(falta)toast((rs.length-falta)+' de '+rs.length+' partes del pago ya están en la hoja; '+falta+' quedan guardadas en este aparato y se suben solas. No lo cargues de nuevo.',1)});
   }).catch(function(){toast('No se pudo verificar el pago. Revisá la conexión y los pendientes antes de reintentar.',1)})
-    .then(function(){PAGO_EN_CURSO=false; PAGO_LOTE=false});
+    .then(function(){PAGO_EN_CURSO=false; PAGO_LOTE=false; PAGO_LOTE_MOTIVO=null});
 }
 
 /* =====================================================================
@@ -18317,7 +18328,8 @@ function mdCiRespuesta(action,payload,r){
       var nota='', obsAntes=r?r.obs:'', acAntes=r?num(r.acuenta):0;
       /* el pago entra en la caja de su fecha (en Spa se puede elegir un día anterior) */
       var dia=(arguments[3]&&arguments[3].fecha)||hoyISO(), deHoy=dia===hoyISO();
-      try{if(r&&esAdmin()&&mdCiCerrado(dia)){nota=mdCiMotivo(dia,deHoy?'Este pago entra en la caja de hoy, que ya está cerrada.':'Este pago entra en la caja del '+fmtF(dia)+', que ya está cerrada.'); if(nota===null)return}}catch(e){nota=''}
+      try{if(r&&esAdmin()&&mdCiCerrado(dia)&&PAGO_LOTE&&typeof PAGO_LOTE_MOTIVO==='string'){nota=PAGO_LOTE_MOTIVO}
+      else if(r&&esAdmin()&&mdCiCerrado(dia)){nota=mdCiMotivo(dia,deHoy?'Este pago entra en la caja de hoy, que ya está cerrada.':'Este pago entra en la caja del '+fmtF(dia)+', que ya está cerrada.'); if(nota===null)return}}catch(e){nota=''}
       if(nota)r.obs=(r.obs?r.obs+'\n':'')+nota;
       var x=_ap.apply(this,arguments);
       if(nota&&num(r.acuenta)===acAntes)r.obs=obsAntes;
