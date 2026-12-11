@@ -4300,7 +4300,7 @@ var AVISO_MEM=false;
 function avisoMemoriaLlena(){
   if(AVISO_MEM)return; AVISO_MEM=true;
   try{toast('⚠️ Este aparato no pudo guardar su copia (memoria del navegador llena o modo privado). No cierres esta pestaña hasta ver «Conectado»: lo que falta subir está solo acá.',1)}catch(e){}}
-function saveLocal(){try{localStorage.setItem(K_DATA,JSON.stringify(DATA))}catch(e){toast('No se pudo guardar en este dispositivo',1)}}
+function saveLocal(){try{localStorage.setItem(K_DATA,JSON.stringify(DATA)); return true}catch(e){toast('No se pudo guardar en este dispositivo',1); return false}}
 
 /* ---------- backend opcional (Google Sheets) ---------- */
 /* ---------- sesión con el servidor ----------
@@ -4437,8 +4437,12 @@ function cambiarClaveServidor(quien,prof,clave,vieja){
           abrirSesion(clave)}}
       return r})}
 
-function pend(){try{var a=JSON.parse(localStorage.getItem(K_PEND));return Array.isArray(a)?a:[]}catch(e){return []}}
-function setPend(a){try{localStorage.setItem(K_PEND,JSON.stringify(a))}catch(e){avisoMemoriaLlena()}}
+/* Si el aparato no deja guardar (memoria llena, modo privado), la cola sigue en la memoria de esta
+   pestaña: antes se perdía sin enviarse (auditoría del 11/12). setPend dice si quedó guardada de verdad. */
+var PEND_MEM=null;
+function pend(){if(PEND_MEM)return JSON.parse(JSON.stringify(PEND_MEM)); try{var a=JSON.parse(localStorage.getItem(K_PEND));return Array.isArray(a)?a:[]}catch(e){return []}}
+function setPend(a){try{localStorage.setItem(K_PEND,JSON.stringify(a)); PEND_MEM=null; return true}catch(e){PEND_MEM=JSON.parse(JSON.stringify(a||[])); avisoMemoriaLlena(); return false}}
+function colaDurable(){return PEND_MEM===null}
 /* =====================================================================
    FUSIÓN DE CAMBIOS (va idéntica en el panel y en el Apps Script)
    Dos equipos tocan la misma atención o la misma ficha: cada uno manda lo
@@ -6394,11 +6398,29 @@ function guardarCita(){
     contactado:false, contactadoTs:'',
     obs:$('#q-obs').value.trim()
   };
-  DATA.push(rec); persist(rec);
-  if(rec.nac){var fi=pacDe(rec.paciente); if(!fi.nac){fi.nac=rec.nac; savePac(fi)}}
-  clearCita(); fillDatalists(); updateNavRem();
-  toast('Cita agendada para el '+fmtF(fecha));
-  mostrarWaCita(rec)}
+  /* «Cita agendada» solo cuando el servidor la confirma. Si quedó guardada en este aparato pero no
+     subió, dice «pendiente de subir». Si el aparato no pudo guardarla y no hay conexión, no se agenda:
+     el formulario queda como estaba para reintentar (auditoría del 11/12). */
+  if(CITA_GUARDANDO){toast('Ya se está guardando esa cita…');return}
+  DATA.push(rec);
+  var okLocal=saveLocal(), envio=enviar('save',rec), durable=okLocal&&colaDurable();
+  var sacar=function(){DATA=DATA.filter(function(x){return x.id!==rec.id}); setPend(pend().filter(function(x){return !(x.rec&&x.rec.id===rec.id)})); saveLocal(); if(window.banner)banner()};
+  var listo=function(){
+    if(rec.nac){var fi=pacDe(rec.paciente); if(!fi.nac){fi.nac=rec.nac; savePac(fi)}}
+    clearCita(); fillDatalists(); updateNavRem(); mostrarWaCita(rec)};
+  if(!durable&&!CONNECTED){sacar(); toast('No se agendó: este aparato no pudo guardar la cita y no hay conexión. Los datos siguen en el formulario: probá de nuevo.',1); return}
+  if(durable){listo(); if(!CONNECTED)toast('Cita guardada en este aparato · pendiente de subir (sin conexión)',1)}
+  else{CITA_GUARDANDO=true; toast('Agendando… este aparato no pudo guardar su copia: no cierres la pestaña')}
+  envio.then(function(res){
+    CITA_GUARDANDO=false;
+    if(res&&res.ok){
+      if(res.registro&&res.registro.nroDia&&res.registro.nroDia!==rec.nroDia){rec.nroDia=res.registro.nroDia; saveLocal()}
+      if(!durable)listo();
+      toast('Cita agendada para el '+fmtF(fecha))}
+    else if(durable){if(CONNECTED)toast('Cita guardada en este aparato · pendiente de subir: se reintenta sola',1)}
+    else{sacar(); toast('No se pudo agendar la cita: los datos siguen en el formulario, tocá «Agendar» de nuevo.',1)}
+  },function(){CITA_GUARDANDO=false; if(!durable){sacar(); toast('No se pudo agendar la cita: los datos siguen en el formulario, tocá «Agendar» de nuevo.',1)}})}
+var CITA_GUARDANDO=false;
 
 function mostrarWaCita(r){
   var t='Hola '+(r.paciente||'').split(' ')[0]+'! 👋 Le confirmamos su cita en *'+clinica()+'*.\n\n'+
