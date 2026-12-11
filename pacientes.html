@@ -6038,6 +6038,20 @@ function submitAtencion(){
   var pac=$('#f-paciente').value;
   FAVOR_TOPE=null;
   var planF=$('#wrap-plan').style.display==='none'?'':$('#f-plan').value;
+  /* tiene saldo a favor y anotaron plata en «Deja hoy»: si es lo que ya dejó antes, entraría dos veces a la caja */
+  /* (si lo de hoy más el saldo a favor no pasa del total, no pregunta: paga en mano lo que falta) */
+  if(favorAutomatico()&&!pacAjeno(pac)&&!(FORM_SALDO>0)){
+    var crA=creditoPara(pac,planF), aHoy=num($('#f-acuenta').value), tHoy=num($('#f-total').value);
+    if(crA>0.009&&aHoy>0.009&&tHoy>0.009&&aHoy>tHoy-Math.min(crA,tHoy)+0.009){
+      if(!confirm(pac.trim()+' tiene '+bs(crA)+' de saldo a favor (plata que ya dejó antes).\n\n'+
+        'En «Deja hoy» anotaste '+bs(aHoy)+'. ¿Es plata NUEVA que entra hoy a la caja?\n\n'+
+        '• Aceptar: sí, hoy pagó '+bs(aHoy)+' además de lo que tenía a favor.\n'+
+        '• Cancelar: no, es lo que ya había dejado → pongo 0 y se descuenta solo de su saldo a favor.')){
+        var fa=$('#f-acuenta'); fa.value='0'; fa.dispatchEvent(new Event('input',{bubbles:true}));
+        try{recalcSaldo()}catch(e){}
+        toast('Puse 0 en «Deja hoy»: el saldo a favor se descuenta solo al guardar. Revisá y tocá Guardar.');
+        try{fa.focus()}catch(e){}
+        return}}}
   if(CONNECTED&&favorAutomatico()&&!pacAjeno(pac)&&creditoPara(pac,planF)>0.009){
     creditoFresco(pac,planF).then(function(c){FAVOR_TOPE=c; submitAtencion0()}); return}
   submitAtencion0()}
@@ -9751,6 +9765,7 @@ function revisarCorreccion(){
   $('#cc-rev').innerHTML='<div class="rem soon"><div><div class="who">Revisá antes de confirmar</div>'+
     '<div class="meta">Cobro del '+fmtF(r.fecha)+': <b>'+bs(c.antes)+' → '+bs(c.monto)+'</b> ('+(c.dif>=0?'+':'−')+bs(Math.abs(c.dif))+') · '+esc(c.forma)+'</div>'+
     '<div class="meta">Saldo de la atención: '+bs(c.saldoAntes)+' → <b>'+bs(c.saldoDespues)+'</b></div>'+
+    (function(){var u=favorTrasCorregir(r,c.saldoDespues); return u>0.009?'<div class="meta">💜 Tiene '+bs(creditoParaAtencion(r))+' de saldo a favor: se descuentan <b>'+bs(u)+'</b> solos de esta atención → queda debiendo <b>'+bs(Math.max(0,fR(c.saldoDespues-u)))+'</b></div>':''})()+
     '<div class="meta">Cambia la caja del '+fmtF(r.fecha)+'. La caja de hoy no se toca.</div>'+
     '<div class="meta">Motivo: '+esc(c.motivo)+'</div></div></div>'+
     '<div class="row-btn"><button class="btn" id="cc-ok" onclick="confirmarCorreccion()">Confirmar corrección</button></div>'}
@@ -9775,7 +9790,9 @@ function confirmarCorreccion(){
     if(res&&res.ok){
       CC.enviando=false; closeModal(); refreshAll();
       toast(res.repetida?'Esa corrección ya estaba guardada ✅':'Cobro corregido ✅ · quedó en la historia');
-      verFicha(r.id); return}
+      verFicha(r.id);
+      if(!res.repetida)usarFavorTrasCorregir(r.id);
+      return}
     listo();
     if(res&&res.error==='borrada'){avisoBorrada(r.id);return}
     if(res&&res.error==='conflicto'){closeModal(); refreshAll();
@@ -9784,6 +9801,21 @@ function confirmarCorreccion(){
     if(res&&res.error==='accion_desconocida'){SRV_AUTH=false; toast('Falta actualizar el Apps Script del consultorio para corregir cobros',1);return}
     toast((res&&ERR_CORR[res.error])||'No se pudo corregir: '+((res&&res.error)||'sin respuesta'),1)})
   .catch(function(){listo(); toast('No se pudo confirmar (sin conexión). Probá de nuevo: no se corrige dos veces.',1)})}
+
+/* Si al corregir el cobro la atención queda debiendo y el paciente tiene saldo a favor, se descuenta solo
+   (igual que al guardar una atención nueva). Caso real: se anotó en QR lo que ya había dejado como anticipo,
+   se corrigió a 0 y quedó debiendo todo con el anticipo sin usar. Es un uso del saldo a favor de hoy: no toca la caja. */
+function favorTrasCorregir(r,saldo){
+  if(!r||pacAjeno(r.paciente)||!(saldo>0.009))return 0;
+  var cr=creditoParaAtencion(r); return cr>0.009?fR(Math.min(saldo,cr)):0}
+function usarFavorTrasCorregir(id){
+  var r=DATA.filter(function(x){return x.id===id})[0]; if(!r||!(favorTrasCorregir(r,num(r.saldo))>0.009))return;
+  return creditoFresco(r.paciente,r.planId).then(function(c){
+    var r2=DATA.filter(function(x){return x.id===id})[0]; if(!r2)return;
+    var u=fR(Math.min(favorTrasCorregir(r2,num(r2.saldo)),Math.max(0,c)));
+    if(!(u>0.009))return;
+    return aplicarPago(r2,u,SALDO_FAVOR,{id:uid(),fecha:hoyPago(),registradoEn:new Date().toISOString()})})
+  .then(function(){try{verFicha(id)}catch(e){}}).catch(function(){})}
 
 /* La historia de correcciones, en la ficha de la atención. */
 function htmlCorrecciones(r){
@@ -16066,6 +16098,8 @@ function mdCobroVivo(){
     :(fav>0.009?'<div class="md-cobro-est ok">✓ Queda pagado'+(a>0.009?' con lo de hoy y '+esc(bs(fav))+' de su saldo a favor':' con su saldo a favor ('+esc(bs(fav))+')')+'</div>'
     :(a>0.009?'<div class="md-cobro-est ok">✓ Pagado completo'+(a>t+0.009?' · pagó '+esc(bs(a-t))+' de más':'')+'</div>'
     :'<div class="md-cobro-est nada">Todavía no anotaste lo que dejó hoy</div>'));
+  var crV=favT>0.009&&a>enMano+0.009?favT:0;
+  if(crV)est+='<div class="md-cobro-est nada md-cobro-fav">💜 Tiene saldo a favor: en «Deja hoy» va solo la plata <b>nueva</b> de hoy. Si es lo que ya dejó antes, tocá «Todo · '+esc(bs(enMano))+'» o «Nada»: se descuenta solo.</div>';
   box.innerHTML='<div class="md-cobro-b" role="img" aria-label="'+esc('Pagado '+bs(pag)+' de '+bs(t))+'"><i style="width:'+pc.toFixed(1)+'%"></i></div>'+
     '<div class="md-cobro-l"><span>Pagado <b>'+esc(bs(pag))+'</b></span><span>de <b>'+esc(bs(t))+'</b></span></div>'+est}
 
