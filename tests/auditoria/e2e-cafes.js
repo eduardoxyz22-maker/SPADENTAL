@@ -84,20 +84,35 @@ function nuevo() {
   const tocarPlata = () => P.evaluate(() => { const a = [...document.querySelectorAll('#md-anillos .md-anillo')].find(x => /^Bs\b/.test(x.querySelector('b').textContent.trim())); if (a) a.querySelector('b').dispatchEvent(new MouseEvent('click', { bubbles: true })); return !!a; });
   const a0 = await anillo();
   OK('el encabezado muestra el cobrado de hoy', !!a0, a0);
-  await tocarPlata(); await P.waitForTimeout(500);
-  const a1 = await anillo();
-  OK('primer toque del día: el duende se lo roba', a1 && a1.robado && a1.ladron && /se robó el cobrado/.test(await toastTxt()), [a1, await toastTxt()]);
-  if (SHOT) await P.locator('.hd').first().screenshot({ path: SHOT + '-robo-cobrado' + (SPA ? '' : '-cos') + '.png' });
+  const ladron = () => P.evaluate(() => { const l = document.getElementById('md-eduladron'), hd = document.querySelector('#md-decor .md-duende');
+    return { hay: !!l, bolsa: l ? (l.querySelector('.md-botin') || {}).textContent : '', con: !!(l && l.classList.contains('con')), x: l ? Math.round(l.getBoundingClientRect().left) : null, hdOculto: !!(hd && hd.style.visibility === 'hidden') }; });
+  await tocarPlata(); await P.waitForTimeout(300);
+  let e = await ladron();
+  OK('primer toque del día: el duende del encabezado sale a buscarlo', e.hay && e.hdOculto && !e.con, e);
+  await P.waitForTimeout(900);
+  const a1 = await anillo(); e = await ladron();
+  OK('…lo agarra: el número se esconde y lo lleva en la bolsa', a1 && a1.robado && e.con && e.bolsa === '💰 ' + a0.txt && /Eduardo se robó el cobrado/.test(await toastTxt()), [a1, e, await toastTxt()]);
   OK('…pero el número sigue siendo el mismo (solo se esconde)', a1 && a1.txt === a0.txt, a1 && a1.txt);
-  await P.waitForTimeout(1800);
+  await P.waitForTimeout(1500); e = await ladron();
+  if (SHOT) await P.screenshot({ path: SHOT + '-robo-fuera' + (SPA ? '' : '-cos') + '.png', clip: { x: 560, y: 0, width: 806, height: 200 } });
+  OK('…y sale corriendo por la derecha (fuera de la pantalla)', e.hay && e.x >= 1366 && (await anillo()).robado, e);
+  await P.waitForTimeout(2500);
+  OK('a los 5 s todavía no lo devolvió', (await anillo()).robado);
+  await P.waitForTimeout(1200);
   const a2 = await anillo();
-  OK('a los 2 s lo devuelve: «Era broma, Eduardo no me dejó»', a2 && !a2.robado && !a2.ladron && a2.txt === a0.txt && /Era broma, Eduardo no me dejó/.test(await toastTxt()), [a2, await toastTxt()]);
+  OK('a los 6 s lo devuelve: «Era broma: Eduardo devolvió la plata»', a2 && !a2.robado && a2.txt === a0.txt && /Era broma: Eduardo devolvió la plata/.test(await toastTxt()), [a2, await toastTxt()]);
+  await P.waitForTimeout(1000); e = await ladron();
+  OK('…y vuelve a su lugar en el encabezado', !e.hay && !e.hdOculto, e);
   await tocarPlata(); await P.waitForTimeout(300);
-  OK('segundo toque: no pasa nada (es de vez en cuando)', !(await anillo()).robado);
+  OK('segundo toque: no pasa nada (es de vez en cuando)', !(await anillo()).robado && !(await ladron()).hay);
+  /* sin animaciones (el celular con «reducir movimiento»): el duende chiquito encima del número */
+  await P.evaluate(() => document.body.classList.remove('md-anim'));
   await tocarPlata(); await P.waitForTimeout(300);
-  OK('tercer toque: se lo vuelve a robar', (await anillo()).robado);
-  await P.waitForTimeout(2200);
-  OK('…y lo devuelve otra vez', !(await anillo()).robado);
+  const a3 = await anillo();
+  OK('tercer toque, sin animaciones: se lo roba igual (duende chiquito)', a3.robado && a3.ladron && !(await ladron()).hay, a3);
+  await P.waitForTimeout(6200);
+  OK('…y a los 6 s lo devuelve', !(await anillo()).robado && !(await anillo()).ladron);
+  await P.evaluate(() => { try { mdAplicarAnim(); } catch (e) {} });
 
   /* con el Apps Script viejo, o con la sesión vencida: silencio */
   s.respuestaForzada = b => b.action === 'cafe' ? { ok: false, error: 'accion_desconocida' } : null;
