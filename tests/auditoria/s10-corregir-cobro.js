@@ -100,7 +100,9 @@ const K = SPA ? { admin: FAB.admin, equipo: FAB.equipo } : { admin: FAB.admin, e
   const cr0 = w.creditoDe('Ficticia Favor');
   x = await corr(A, 'fav1', 50, 'Efectivo', 'Efectivo era 50, no 100');
   s = server.registros.fav1;
-  OK('C12 saldo a favor intacto', s.acuenta === 250 && s.pagos.some(p => p.metodo === 'Saldo a favor' && p.monto === 200) && w.creditoDe('Ficticia Favor') === cr0, { s: s.pagos, a: s.acuenta, cr0, cr: w.creditoDe('Ficticia Favor') });
+  await A.tick(400); s = server.registros.fav1;
+  /* los 50 que ya no se cobraron en efectivo los pone su saldo a favor (como al guardar una atención): la deuda de antes (700) no se toca */
+  OK('C12 el efectivo baja a 50 y su saldo a favor pone esos 50: deuda igual, a favor −50', s.acuenta === 300 && s.saldo === 700 && s.pagos.some(p => p.metodo === 'Efectivo' && p.monto === 50) && s.pagos.some(p => p.metodo === 'Saldo a favor' && p.monto === 250) && w.creditoDe('Ficticia Favor') === cr0 - 50, { s: s.pagos, a: s.acuenta, cr0, cr: w.creditoDe('Ficticia Favor') });
   // ---- C13 con cobro posterior
   const hoyAntes = caja(A, hoy);
   x = await corr(A, 'post1', 0, 'Sin dato', 'El primer día no pagó');

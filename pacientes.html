@@ -9765,7 +9765,7 @@ function revisarCorreccion(){
   $('#cc-rev').innerHTML='<div class="rem soon"><div><div class="who">Revisá antes de confirmar</div>'+
     '<div class="meta">Cobro del '+fmtF(r.fecha)+': <b>'+bs(c.antes)+' → '+bs(c.monto)+'</b> ('+(c.dif>=0?'+':'−')+bs(Math.abs(c.dif))+') · '+esc(c.forma)+'</div>'+
     '<div class="meta">Saldo de la atención: '+bs(c.saldoAntes)+' → <b>'+bs(c.saldoDespues)+'</b></div>'+
-    (function(){var u=favorTrasCorregir(r,c.saldoDespues); return u>0.009?'<div class="meta">💜 Tiene '+bs(creditoParaAtencion(r))+' de saldo a favor: se descuentan <b>'+bs(u)+'</b> solos de esta atención → queda debiendo <b>'+bs(Math.max(0,fR(c.saldoDespues-u)))+'</b></div>':''})()+
+    (function(){var u=favorTrasCorregir(r,fR(c.saldoDespues-c.saldoAntes)); return u>0.009?'<div class="meta">💜 Tiene '+bs(creditoParaAtencion(r))+' de saldo a favor: se descuentan <b>'+bs(u)+'</b> solos de esta atención → queda debiendo <b>'+bs(Math.max(0,fR(c.saldoDespues-u)))+'</b></div>':''})()+
     '<div class="meta">Cambia la caja del '+fmtF(r.fecha)+'. La caja de hoy no se toca.</div>'+
     '<div class="meta">Motivo: '+esc(c.motivo)+'</div></div></div>'+
     '<div class="row-btn"><button class="btn" id="cc-ok" onclick="confirmarCorreccion()">Confirmar corrección</button></div>'}
@@ -9791,7 +9791,7 @@ function confirmarCorreccion(){
       CC.enviando=false; closeModal(); refreshAll();
       toast(res.repetida?'Esa corrección ya estaba guardada ✅':'Cobro corregido ✅ · quedó en la historia');
       verFicha(r.id);
-      if(!res.repetida)usarFavorTrasCorregir(r.id);
+      if(!res.repetida)usarFavorTrasCorregir(r.id,fR(c.saldoDespues-c.saldoAntes));
       return}
     listo();
     if(res&&res.error==='borrada'){avisoBorrada(r.id);return}
@@ -9802,17 +9802,17 @@ function confirmarCorreccion(){
     toast((res&&ERR_CORR[res.error])||'No se pudo corregir: '+((res&&res.error)||'sin respuesta'),1)})
   .catch(function(){listo(); toast('No se pudo confirmar (sin conexión). Probá de nuevo: no se corrige dos veces.',1)})}
 
-/* Si al corregir el cobro la atención queda debiendo y el paciente tiene saldo a favor, se descuenta solo
-   (igual que al guardar una atención nueva). Caso real: se anotó en QR lo que ya había dejado como anticipo,
+/* Si al corregir el cobro la atención queda debiendo más y el paciente tiene saldo a favor, se descuenta solo
+   (igual que al guardar una atención nueva), hasta lo que subió la deuda con la corrección: lo que ya debía antes no se toca. Caso real: se anotó en QR lo que ya había dejado como anticipo,
    se corrigió a 0 y quedó debiendo todo con el anticipo sin usar. Es un uso del saldo a favor de hoy: no toca la caja. */
-function favorTrasCorregir(r,saldo){
-  if(!r||pacAjeno(r.paciente)||!(saldo>0.009))return 0;
-  var cr=creditoParaAtencion(r); return cr>0.009?fR(Math.min(saldo,cr)):0}
-function usarFavorTrasCorregir(id){
-  var r=DATA.filter(function(x){return x.id===id})[0]; if(!r||!(favorTrasCorregir(r,num(r.saldo))>0.009))return;
+function favorTrasCorregir(r,sube){
+  if(!r||pacAjeno(r.paciente)||!(sube>0.009))return 0;
+  var cr=creditoParaAtencion(r); return cr>0.009?fR(Math.min(sube,cr)):0}
+function usarFavorTrasCorregir(id,sube){
+  var r=DATA.filter(function(x){return x.id===id})[0]; if(!r||!(favorTrasCorregir(r,Math.min(sube,num(r.saldo)))>0.009))return;
   return creditoFresco(r.paciente,r.planId).then(function(c){
     var r2=DATA.filter(function(x){return x.id===id})[0]; if(!r2)return;
-    var u=fR(Math.min(favorTrasCorregir(r2,num(r2.saldo)),Math.max(0,c)));
+    var u=fR(Math.min(favorTrasCorregir(r2,Math.min(sube,num(r2.saldo))),Math.max(0,c)));
     if(!(u>0.009))return;
     return aplicarPago(r2,u,SALDO_FAVOR,{id:uid(),fecha:hoyPago(),registradoEn:new Date().toISOString()})})
   .then(function(){try{verFicha(id)}catch(e){}}).catch(function(){})}
