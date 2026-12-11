@@ -1435,7 +1435,7 @@ var ANTICIPO_DOCTORAS = true;
    etiqueta se acepta como siempre. */
 /* Qué versión de este archivo está publicada: se ve en «info», sin clave,
    para confirmar que se pegó y se publicó como «Nueva versión». */
-var VERSION_SCRIPT = '2026-10-29-auditoria';
+var VERSION_SCRIPT = '2026-12-11-cafes';
 /* La clave de la pestaña «Pauta» (reportes de publicidad): es de una sola
    persona, la misma en las dos clínicas. Acá está solo su verificador (no la
    clave). No se cambia desde el panel ni la ve la dueña: se cambia acá. Con
@@ -1573,7 +1573,7 @@ function doLogin(body) {
   s.h = h; s.fabrica = esDeFabrica(h);
   var tok = nuevaSesion(s);
   /* pagoPlan: este script acepta los pagos de plan que carga la doctora; auditoria: trae los frenos nuevos */
-  return { ok: true, token: tok, ttl: SESION_SEG, rol: s.rol, prof: s.prof, fabrica: s.fabrica, pagoPlan: true, paquetes: true, fotos: true, renombrar: true, auditoria: true };
+  return { ok: true, token: tok, ttl: SESION_SEG, rol: s.rol, prof: s.prof, fabrica: s.fabrica, pagoPlan: true, paquetes: true, fotos: true, renombrar: true, auditoria: true, cafes: true };
 }
 
 /* Cambiar una clave: la dueña cambia cualquiera; recepción, la suya
@@ -2095,6 +2095,8 @@ function doPost(e) {
        queda afuera). */
     var ses = sesionDe(body.token);
     if (!ses) return json({ ok: false, error: 'sin_sesion' });
+    /* los cafés que le deben a Eduardo (el duende de diciembre): Pauta solo mira */
+    if (body.action === 'cafe') return json(doCafe(body, ses));
     /* la clave de «Pauta» solo lee */
     if (ses.rol === 'pauta' && body.action !== 'list') return json({ ok: false, error: 'sin_permiso' });
     /* con la clave de fábrica (la que trae el panel publicado, que cualquiera
@@ -2138,6 +2140,32 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/* =====================================================================
+   CAFÉS PARA EDUARDO (diciembre)
+   El duende navideño del panel lleva la cuenta de cuántas veces lo tocó
+   cada una (cada 4 toques, un café que le deben a Eduardo). Es un chiste:
+   un contador en las propiedades del script, sin datos de pacientes. Quién
+   tocó sale de la sesión, nunca del pedido. La clave de Pauta solo mira.
+   ===================================================================== */
+var CAFE_TOPE = 100;   // toques por envío: el panel junta y manda cada tanto
+function cafeQuien(ses) {
+  if (ses.rol === 'doctora') return String(ses.prof || 'Doctora').slice(0, 40);
+  if (ses.rol === 'admin') return 'Dueña';
+  if (ses.rol === 'equipo') return 'Recepción';
+  return '';
+}
+function leerCafes() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('CAFES_EDUARDO') || '{}') || {}; } catch (e) { return {}; }
+}
+function doCafe(body, ses) {
+  var quien = cafeQuien(ses), n = Math.floor(Number(body && body.toques)), t = leerCafes();
+  if (quien && n >= 1) {
+    t[quien] = (Number(t[quien]) || 0) + Math.min(n, CAFE_TOPE);
+    PropertiesService.getScriptProperties().setProperty('CAFES_EDUARDO', JSON.stringify(t));
+  }
+  return { ok: true, cafes: t, quien: quien };
 }
 
 /* =====================================================================

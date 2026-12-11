@@ -4327,7 +4327,7 @@ function abrirSesion(clave){
   return fetchApi({action:'login',clave:clave}).then(function(r){
     if(r&&r.auth)SRV_AUTH=true;
     if(r&&r.ok&&r.token){
-      SESION={token:r.token,ttl:num(r.ttl)||1800,exp:Date.now()+((num(r.ttl)||1800)-60)*1000,rol:r.rol,prof:r.prof||'',fabrica:!!r.fabrica,pagoPlan:!!r.pagoPlan,paquetes:!!r.paquetes,fotos:!!r.fotos,renombrar:!!r.renombrar};
+      SESION={token:r.token,ttl:num(r.ttl)||1800,exp:Date.now()+((num(r.ttl)||1800)-60)*1000,rol:r.rol,prof:r.prof||'',fabrica:!!r.fabrica,pagoPlan:!!r.pagoPlan,paquetes:!!r.paquetes,fotos:!!r.fotos,renombrar:!!r.renombrar,cafes:!!r.cafes};
       CLAVE_MEM=clave; guardarSesion(); return r}
     if(r&&r.error==='accion_desconocida')SRV_AUTH=false;
     if(r&&r.error==='clave_incorrecta'&&CLAVE_MEM===clave)CLAVE_MEM='';
@@ -14509,6 +14509,8 @@ try{
     x:'En el plan, abajo en «Cuotas», tocá la cuota que paga: se abre «Registrar pago» con el monto puesto. Si había cuotas anteriores sin pagar, se suman (los pagos cubren las cuotas en orden).', ayuda:/pago de una cuota/});
   ASIS_AYUDA.push({q:'¿Cómo registro el pago de una cuota de un plan?', k:'cuota cuotas plan ortodoncia mensualidad pagar cuota cobrar cuota vencida', v:'pacientes', f:'#pc-q',
     p:['Abrí la ficha del paciente y el plan (🦷 Planes).','Bajá hasta «Cuotas» y tocá la que paga: las vencidas y la próxima dicen «💰 Registrar pago».','Se abre el pago con el monto puesto. Marcá cómo pagó y tocá «Guardar pago».','La cuota queda pagada sola. Si había cuotas anteriores sin pagar, se registran juntas.']});
+  ASIS_NOVEDADES.push({id:'cafes-eduardo', f:'2026-12-11', t:'☕ ¿Quién le debe más cafés a Eduardo?',
+    x:'El duende navideño del encabezado ahora lleva la cuenta de todo el equipo: cada 4 toques, un café que le deben a Eduardo, y en la pantalla grande se ve quién va ganando. Ah, y cuidá el «cobrado hoy»: dicen que al duende le gusta tocarlo 😈'});
   ASIS_NOVEDADES.push({id:'revision-plata', f:'2026-10-29', t:'🔒 Revisión general: la plata más cuidada',
     x:'Si cerrás o borrás un plan que ya tiene pagos, te avisa cuánto queda y esa plata pasa a saldo a favor del paciente. En Caja, «No cuadran» ahora también muestra quién pagó de más. Cambiar la forma de pago de una visita ya cobrada se hace con ✏️ Corregir cobro. Con la clave que vino de fábrica no se puede borrar ni corregir: cada una entra con su clave propia.', ayuda:/plan que ya tiene pagos/});
   ASIS_AYUDA.push({q:'¿Qué pasa con la plata si cierro o borro un plan que ya tiene pagos?', k:'cerrar terminar borrar plan paquete pagos adelanto saldo a favor libre devolver plata', v:'pacientes', f:'#pc-q',
@@ -20427,6 +20429,15 @@ try{
     '#md-lluvia span{position:absolute;top:-40px;font-size:26px;animation:mdLluvia 2.2s ease-in forwards}'+
     '@keyframes mdLluvia{to{transform:translateY(110vh) rotate(var(--r))}}'+
     '#md-trofeo{position:fixed;inset:0;z-index:80;background:rgba(18,28,16,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;cursor:pointer}'+
+    '#md-trofeo .md-cafes{color:#fff;font-size:clamp(14px,2vw,19px);font-weight:600;max-width:720px;line-height:1.6}'+
+    '#md-trofeo .md-cafes:empty{display:none}'+
+    '#md-trofeo .md-cafes strong{color:#F4D35E;font-weight:800}'+
+    '#md-anillos .md-anillo{position:relative}'+
+    '.md-anillo.md-robado>div>b{opacity:0;transform:translate(-26px,-12px) rotate(-14deg) scale(.5);transition:opacity .35s,transform .45s}'+
+    '.md-ladron{position:absolute;left:-10px;top:-14px;width:40px;pointer-events:none;z-index:3}'+
+    '.md-ladron svg{width:100%;height:auto;display:block;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}'+
+    '.md-anim .md-ladron{animation:mdLadron 2s ease-in-out both}'+
+    '@keyframes mdLadron{0%{transform:translate(30px,-30px) scale(.3);opacity:0}20%{transform:none;opacity:1}75%{transform:translate(-4px,2px) rotate(-8deg);opacity:1}100%{transform:translate(-40px,-20px) scale(.5);opacity:0}}'+
     '#md-trofeo .md-tg{width:min(62vw,340px);height:auto}'+
     '#md-trofeo .md-tg svg{width:100%;height:auto;display:block;filter:drop-shadow(0 12px 30px rgba(0,0,0,.45))}'+
     '#md-trofeo b{color:#fff;font-size:clamp(26px,5.4vw,52px);line-height:1.1;font-weight:900;text-shadow:0 3px 0 rgba(0,0,0,.35)}'+
@@ -20515,23 +20526,75 @@ try{
     var d=document.createElement('div'); d.id='md-lluvia'; d.setAttribute('aria-hidden','true'); var em=['🎁','❄️','🎄','⭐','🎁','❄️'], h='';
     for(var i=0;i<26;i++)h+='<span style="left:'+((i*37+5)%100)+'%;animation-delay:'+((i*.07)%1).toFixed(2)+'s;--r:'+((i*53)%360)+'deg">'+em[i%em.length]+'</span>';
     d.innerHTML=h; document.body.appendChild(d); setTimeout(function(){if(d.parentNode)d.parentNode.removeChild(d)},3400)}
+  /* ---- los cafés que le deben a Eduardo: la cuenta de todo el equipo ----
+     Los toques se juntan en este aparato (MD_DUENDE_N) y se mandan de a tandas
+     (a los 30 s, o cuando aparece la pantalla grande), a nombre de quien esté
+     conectada; los de antes de que existiera la tabla se suben la primera vez.
+     Con el Apps Script viejo, sin sesión o sin internet no se manda nada ni se
+     avisa nada: es un chiste, no entra en la cola de lo que falta subir. */
+  var CAFES=null, CAFE_T=0, CAFE_VA=false;
+  function cafeListo(){try{return !!(SESION&&SESION.cafes&&CONNECTED&&sesionViva())}catch(e){return false}}
+  function cafeMandar(){
+    clearTimeout(CAFE_T); CAFE_T=0;
+    if(CAFE_VA||!cafeListo())return;
+    var n=lsNum('MD_DUENDE_N'), sub=lsNum('MD_DUENDE_SUB'); if(sub>n){sub=n; lsNum('MD_DUENDE_SUB',n)}
+    var va=SESION.rol==='pauta'?0:Math.min(n-sub,100);
+    CAFE_VA=true;
+    api('cafe',null,undefined,undefined,{toques:va}).then(function(r){
+      CAFE_VA=false;
+      if(!(r&&r.ok&&r.cafes)){if(r&&r.error==='accion_desconocida')SESION.cafes=false; return}
+      if(va>0)lsNum('MD_DUENDE_SUB',lsNum('MD_DUENDE_SUB')+va);
+      CAFES=r.cafes; pintarCafes();
+      if(lsNum('MD_DUENDE_N')>lsNum('MD_DUENDE_SUB'))cafeProgramar()},function(){CAFE_VA=false})}
+  function cafeProgramar(ms){if(!CAFE_T&&cafeListo())CAFE_T=setTimeout(cafeMandar,ms||30000)}
+  function cafesHtml(){
+    if(!CAFES)return '';
+    var l=Object.keys(CAFES).map(function(k){return {q:k,n:Math.max(0,Math.floor(+CAFES[k]||0))}}).filter(function(x){return x.n>0})
+      .sort(function(a,b){return b.n-a.n||(a.q<b.q?-1:1)});
+    if(!l.length)return '';
+    return '☕ Le deben café a Eduardo: '+l.slice(0,8).map(function(x){var c=Math.floor(x.n/4);
+      return '<span>'+esc(x.q)+' <strong>'+(c?c+' ☕':x.n+(x.n===1?' toque':' toques'))+'</strong></span>'}).join(' · ')}
+  function pintarCafes(){var c=document.getElementById('md-cafes'); if(c)c.innerHTML=cafesHtml()}
+  /* ---- el duende se roba el «cobrado hoy» (y lo devuelve) ----
+     El primer toque del día en el número de plata del encabezado (y después
+     uno de cada 3) el duende se lo lleva y a los 2 segundos lo devuelve. Es
+     solo una clase encima del anillo: la plata no se toca, y si el
+     encabezado se repinta el número vuelve solo. */
+  function anilloPlata(el){
+    var a=el&&el.closest&&el.closest('#md-anillos .md-anillo'); if(!a)return null;
+    var b=a.querySelector('b'); return b&&/^Bs\b/.test(b.textContent.trim())?a:null}
+  function devolverCobrado(){
+    Array.prototype.forEach.call(document.querySelectorAll('.md-robado'),function(a){a.classList.remove('md-robado')});
+    Array.prototype.forEach.call(document.querySelectorAll('.md-ladron'),function(l){if(l.parentNode)l.parentNode.removeChild(l)})}
+  function tocarCobrado(e){
+    var es=false; try{es=mdTema()==='navidad'}catch(x){} if(!es)return;
+    var a=anilloPlata(e.target); if(!a||a.classList.contains('md-robado'))return;
+    var hoy='', dia='', k=0; try{hoy=hoyISO()}catch(x){}
+    try{dia=localStorage.getItem('MD_GRINCH_DIA')||''}catch(x){}
+    try{k=+(sessionStorage.getItem('MD_GRINCH_K')||0)+1; sessionStorage.setItem('MD_GRINCH_K',String(k))}catch(x){}
+    if(dia===hoy&&k%3!==0)return;
+    try{localStorage.setItem('MD_GRINCH_DIA',hoy)}catch(x){}
+    a.classList.add('md-robado');
+    var l=document.createElement('span'); l.className='md-ladron'; l.setAttribute('aria-hidden','true'); l.innerHTML=duende(); a.appendChild(l);
+    toast('😈 ¡El duende se robó el cobrado de hoy!'); campanita();
+    setTimeout(function(){devolverCobrado(); toast('😅 Era broma, Eduardo no me dejó')},2000)}
   /* cada 10 toques: el duende gigante en toda la pantalla */
   function pantallaTrofeo(n){
     var v=document.getElementById('md-trofeo'); if(v)v.parentNode.removeChild(v);
     v=document.createElement('div'); v.id='md-trofeo'; v.setAttribute('role','dialog'); v.setAttribute('aria-label','Has tocado '+n+' veces a Eduardo');
     v.innerHTML='<div class="md-tg">'+duende()+'</div><b>¡Has tocado '+n+' veces a Eduardo! 😂</b>'+
-      '<small>'+(function(c){return c<=1?'☕ Ahora le debés un café a Eduardo':c===2?'☕☕ Ya le debés 2 cafés a Eduardo':'☕ Ya van '+c+' cafés que le debés a Eduardo… ¡a pagar!'})(Math.floor(n/4))+'</small><i>Tocá en cualquier lado para seguir</i>';
+      '<small>'+(function(c){return c<=1?'☕ Ahora le debés un café a Eduardo':c===2?'☕☕ Ya le debés 2 cafés a Eduardo':'☕ Ya van '+c+' cafés que le debés a Eduardo… ¡a pagar!'})(Math.floor(n/4))+'</small><div class="md-cafes" id="md-cafes">'+cafesHtml()+'</div><i>Tocá en cualquier lado para seguir</i>';
     var cerrar=function(){if(v.parentNode)v.parentNode.removeChild(v); document.removeEventListener('keydown',esc_)};
     var esc_=function(e){if(e.key==='Escape')cerrar()};
     v.onclick=cerrar; document.addEventListener('keydown',esc_);
-    document.body.appendChild(v); soloLluvia(); campanita(); setTimeout(cerrar,6000)}
+    document.body.appendChild(v); soloLluvia(); campanita(); setTimeout(cerrar,cafeListo()?9000:6000); cafeMandar()}
   function mensaje(){
     try{openModal('<h3>🎄 Un mensaje de Eduardo</h3><p style="font-size:16px;line-height:1.55;margin:10px 0 14px">'+esc(MENSAJE)+'</p>'+
       '<p class="mini" style="text-align:right">— Eduardo</p><div class="row-btn"><button class="btn" onclick="closeModal()">¡Felices fiestas! 🎄</button></div>')}
     catch(e){toast('🎄 '+MENSAJE)}}
   function tocarDuende(e){
     var g=e.target&&e.target.closest&&e.target.closest('.md-duende'); if(!g)return;
-    var n=lsNum('MD_DUENDE_N')+1; lsNum('MD_DUENDE_N',n);
+    var n=lsNum('MD_DUENDE_N')+1; lsNum('MD_DUENDE_N',n); if(n%4)cafeProgramar();
     var hoy=''; try{hoy=hoyISO().slice(5)}catch(x){}
     var yaMsj=false; try{yaMsj=!!sessionStorage.getItem('MD_DUENDE_MSJ')}catch(x){}
     /* 24 y 25 de diciembre: el primer toque de la sesión es el mensaje para el equipo */
@@ -20554,7 +20617,9 @@ try{
       var extra='';
       for(var i=0;i<22;i++)extra+='<span class="md-copo" style="left:'+((i*23+13)%100)+'%;width:'+(2+i%4)+'px;height:'+(2+i%4)+'px;animation-duration:'+(5+i%4)+'s;animation-delay:-'+((i*.71)%7).toFixed(2)+'s"></span>';
       dec.insertAdjacentHTML('beforeend',extra+regalos()+guirnalda()+htmlDuende());
-      dec.addEventListener('click',tocarDuende)}}
+      dec.addEventListener('click',tocarDuende);
+      if(lsNum('MD_DUENDE_N')>lsNum('MD_DUENDE_SUB'))setTimeout(function(){cafeProgramar(15000)},5000)}
+    if(!document.body.getAttribute('data-md-ladron')){document.body.setAttribute('data-md-ladron','1'); document.addEventListener('click',tocarCobrado)}}
   try{
     var _a=mdAplicarTema;
     mdAplicarTema=function(){var r=_a.apply(this,arguments); try{navidadMas()}catch(e){} return r};

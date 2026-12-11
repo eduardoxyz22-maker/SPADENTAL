@@ -36,7 +36,7 @@ const plan = (id, precio, k, extra) => Object.assign({ id, nombre: 'Plan ' + id,
 /* ---------- 0. versión y marcas ---------- */
 {
   const s = nuevo();
-  OK('0 VERSION_SCRIPT 2026-10-29-auditoria', s.ctx.VERSION_SCRIPT === '2026-10-29-auditoria' && s.handle({ action: 'info' }, { panel: true }).version === '2026-10-29-auditoria');
+  OK('0 VERSION_SCRIPT 2026-12-11-cafes', s.ctx.VERSION_SCRIPT === '2026-12-11-cafes' && s.handle({ action: 'info' }, { panel: true }).version === '2026-12-11-cafes');
   OK('0 login devuelve auditoria:true', s.handle({ action: 'login', clave: 't-duena' }, { panel: true }).auditoria === true);
   s.H(s.T.D, { action: 'cfg', cfg: { precios: [], canales: ['X'], prof: ['Dra. A'] } });
   OK('0 cfgPublica lleva auditoria:true y no se guarda en la config', s.H(s.T.D, { action: 'cfgGet' }).cfg.auditoria === true && s.ctx.leerCfg().auditoria === undefined && s.ctx.leerCfg().renombrar === undefined);
