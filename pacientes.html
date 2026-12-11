@@ -6025,6 +6025,27 @@ function conAtencionFresca(id,fn){
     if(res.fresca)reemplazarLocal(res.fresca);
     fn(DATA.filter(function(x){return x.id===id})[0])})}
 
+/* El nombre de la doctora como está en Ajustes: «dra brenda» o «Dra. BRENDA» es «Dra. Brenda»
+   (si no, en Producción y en las comisiones aparecían como dos doctoras distintas) */
+function profClave(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+  .replace(/^\s*(dra|dr|doctora|doctor|lic)\.?\s+/,'').replace(/[^a-z0-9ñ]+/g,' ').trim()}
+function profCanon(v){
+  var t=String(v||'').trim().replace(/\s+/g,' '); if(!t)return '';
+  var k=profClave(t), hay=(CFG.prof||[]).filter(function(p){return p===t})[0]; if(hay)return hay;
+  var m=(CFG.prof||[]).filter(function(p){return profClave(p)===k});
+  return m.length===1?m[0]:t}
+/* un nombre que no está en Ajustes pero se parece a una doctora que sí está (un error de tipeo como
+   «Dra. Brendada» o «Dra. Katherinebetty»): se pregunta antes de guardar. Un nombre nuevo de verdad no pregunta. */
+function profDist(a,b){
+  if(Math.abs(a.length-b.length)>2)return 9; var p=[],i,j;
+  for(j=0;j<=b.length;j++)p[j]=j;
+  for(i=1;i<=a.length;i++){var q=[i];for(j=1;j<=b.length;j++)q[j]=Math.min(p[j]+1,q[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=q}
+  return p[b.length]}
+function profParecida(v){
+  var t=profCanon(v); if(!t||/^por definir$/i.test(t)||esDoctora()||(CFG.prof||[]).indexOf(t)>=0)return null;
+  var k=profClave(t); if(k.length<3)return null;
+  var m=(CFG.prof||[]).filter(function(p){var kp=profClave(p); return kp.length>=3&&(k.indexOf(kp)===0||kp.indexOf(k)===0||profDist(k,kp)<=2)});
+  return m.length===1?{escrito:t,lista:m[0]}:null}
 var FAVOR_TOPE=null;
 function submitAtencion(){
   /* Sonri pregunta antes si la visita es una etapa del plan (ver asisAntesDeGuardar) */
@@ -6036,6 +6057,11 @@ function submitAtencion(){
   /* el paquete entero cargado como una sola atención (ver PAQUETES) */
   try{if(paqueteAntesDeGuardar())return}catch(e){}
   var pac=$('#f-paciente').value;
+  var profX=profParecida($('#f-prof').value);
+  if(profX){
+    if(confirm('Escribiste «'+profX.escrito+'». ¿Quisiste decir «'+profX.lista+'»?\n\n'+
+      '• Aceptar: va con «'+profX.lista+'» (así suma en su producción y sus comisiones).\n• Cancelar: queda «'+profX.escrito+'».'))
+      $('#f-prof').value=profX.lista}
   FAVOR_TOPE=null;
   var planF=$('#wrap-plan').style.display==='none'?'':$('#f-plan').value;
   /* tiene saldo a favor y anotaron plata en «Deja hoy»: si es lo que ya dejó antes, entraría dos veces a la caja */
@@ -6149,7 +6175,7 @@ function guardarAtencion(){
     ts:(prev&&prev.ts)||new Date().toISOString(),
     fecha:fecha, hora:$('#f-hora').value,
     nroDia:(prev&&prev.fecha===fecha&&prev.nroDia)?prev.nroDia:nroDelDia(fecha,EDIT_ID),
-    profesional:$('#f-prof').value.trim(),
+    profesional:profCanon($('#f-prof').value),
     paciente:$('#f-paciente').value.trim(),
     celular:$('#f-cel').value.trim(), ci:$('#f-ci').value.trim(), edad:$('#f-edad').value.trim(),
     nac:$('#f-nac').value,
@@ -6379,7 +6405,7 @@ function guardarCita(){
     fecha:fecha, hora:$('#q-hora').value, nroDia:nroDelDia(fecha,null),
     /* a veces el paciente agenda sin saber con quién: la doctora se define
        recién al atender */
-    profesional:esDoctora()?PROF_ACTUAL:($('#q-prof').value.trim()||'Por definir'),
+    profesional:esDoctora()?PROF_ACTUAL:(profCanon($('#q-prof').value)||'Por definir'),
     paciente:$('#q-paciente').value.trim(), celular:$('#q-cel').value.trim(),
     ci:'', edad:'', nac:$('#q-nac').value,
     tipo:esPacienteConocido($('#q-paciente').value)?'Recurrente':'Nuevo',
