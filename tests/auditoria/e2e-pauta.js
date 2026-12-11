@@ -94,7 +94,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   if (process.env.SHOT) { await P.setViewportSize({ width: 1366, height: 2600 }); await P.waitForTimeout(400); await P.locator('#v-pauta').screenshot({ path: process.env.SHOT }); await P.setViewportSize({ width: 1366, height: 900 }); }
   const txt = await P.locator('#pauta-box').innerText();
   OK('reporte: llegaron en septiembre por Facebook, 3 nuevos', /LLEGARON EN SEPTIEMBRE/.test(txt) && await P.evaluate(() => { const c = mdPautaCohortes(3).celdas['2026-09|' + (CFG.canales.find(c => /face/i.test(c)) || 'Facebook')]; return c && c.n === 3 && c.m[0] === 450 && c.m[1] === 1400 && c.tot === 1850 && c.vol === 2; }));
-  OK('la pauta que más rindió: Facebook de septiembre', /Facebook de septiembre: 3 nuevos que ya dejaron Bs 1[.,]?850/.test(txt), txt.slice(0, 300));
+  OK('la pauta que más rindió: Facebook de septiembre', /Facebook de septiembre: 3 nuevos que ya pagaron Bs 1[.,]?850/.test(txt), txt.slice(0, 300));
   OK('los que volvieron en octubre, por dónde habían llegado', /volvieron en octubre/.test(txt) && /Facebook · septiembre/.test(txt) && /Facebook · agosto/.test(txt) && /Sin dato · mayo/.test(txt));
   OK('cuánto tardan en hacerse el tratamiento', /Cuánto tardan/.test(txt) && /el mismo día/.test(txt));
   OK('el que pagó el paquete antes de su primera atención cuenta como nuevo de Instagram', await P.evaluate(() => { const C = mdPautaCohortes(3), c = C.celdas['2026-10|' + (CFG.canales.find(c => /insta/i.test(c)) || 'Instagram')]; return !!c && c.pacs.some(p => p.nombre === 'Ig Con Anticipo') && !C.lista.filter(p => p.nombre === 'Ig Con Anticipo')[0].pre; }));
@@ -128,7 +128,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('6 meses muestra también agosto', /LLEGARON EN AGOSTO/.test(await P.locator('#pauta-box').innerText()));
   const [dl] = await Promise.all([P.waitForEvent('download'), P.locator('.md-pt-csv').click()]);
   const csv = require('fs').readFileSync(await dl.path(), 'utf8');
-  OK('descarga para Excel con los meses y los pacientes', /Mes de llegada;Red;Nuevos/.test(csv) && /Fb Sep Uno/.test(csv), dl.suggestedFilename());
+  OK('descarga para Excel con los meses y los pacientes', /Mes de llegada \(primera visita\);Red;Nuevos;Entró a la caja su 1er mes/.test(csv) && /Fb Sep Uno/.test(csv), dl.suggestedFilename());
   /* no puede escribir nada, aunque lo intente */
   const w = await P.evaluate(() => Promise.all(['save', 'pac', 'cfg', 'foto', 'delete'].map(a => api(a, { id: 'zz', paciente: 'X' }, {}, undefined, { foto: {} }).then(r => r && r.error))));
   OK('el servidor no deja escribir con la clave de pauta', w.every(e => e === 'sin_permiso'), w);

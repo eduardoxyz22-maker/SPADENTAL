@@ -93,6 +93,8 @@ if [ -x "${CHROMIUM:-/opt/pw-browsers/chromium}" ]; then
     case "$r" in "TODO OK"*) echo "OK     e2e-favor-barra ($p)";; *) echo "FALLA  e2e-favor-barra ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-prof-nombre.js 2>&1 | tail -1)
     case "$r" in "TODO OK"*) echo "OK     e2e-prof-nombre ($p)";; *) echo "FALLA  e2e-prof-nombre ($p): $r"; fallas=$((fallas+1));; esac
+    r=$(PANEL=$p node -r ./netguard.js e2e-pauta-fechas.js 2>&1 | tail -1)
+    case "$r" in "TODO OK"*) echo "OK     e2e-pauta-fechas ($p)";; *) echo "FALLA  e2e-pauta-fechas ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-abono-fecha.js 2>&1 | tail -1)
     case "$r" in "TODO OK"*) echo "OK     e2e-abono-fecha ($p)";; *) echo "FALLA  e2e-abono-fecha ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-auditoria-panel.js 2>&1 | tail -1)

@@ -1843,7 +1843,7 @@ body.md-ag-on{overflow:hidden}
 .md-pt-t td:first-child{text-align:left!important}
 .md-pt-t td small{display:block;font-size:11px;color:var(--gray)}
 .md-pt-t tr.md-pt-mes td{background:#FBFCF7;font-weight:900;font-size:12px;letter-spacing:.04em;color:var(--lime-dk,#65760F);text-align:left!important}
-.md-pt-m0{color:#1F5E43}.md-pt-m1{color:#2F6FA8;font-weight:800}.md-pt-m2{color:#7F5DB8;font-weight:800}.md-pt-tot{font-weight:900}
+.md-pt-m0{color:#1F5E43}.md-pt-m1{color:#2F6FA8;font-weight:800}.md-pt-m2{color:#7F5DB8;font-weight:800}.md-pt-tot{font-weight:900}.md-pt-fac{color:var(--gray);font-weight:700}
 .md-pt-red{display:inline-flex;align-items:center;gap:6px;font-weight:700}.md-pt-red i{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
 .md-pt-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#ECEEE6;min-width:90px}.md-pt-bar i{display:block;height:100%}
 .md-pt-dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:14px}
@@ -14307,7 +14307,7 @@ var ASIS_AYUDA=[
   {q:'¿Cómo cobro una cuota o un pago del plan?', k:'cuota plan pago mensual pagar abono adelantado mensualidad', v:'pacientes', f:'#pc-q',
    p:['Abrí el plan y tocá «💰 Pago adelantado o cuota».','Viene sugerida la cuota que toca: corregí el monto si hace falta y marcá cómo pagó.','Entra a la caja de hoy y se descuenta solo de las etapas que se atiendan.']},
   {q:'¿Qué es el saldo a favor (anticipo)?', k:'anticipo saldo favor adelanto dejo plata cuenta credito', v:'pacientes', f:'#pc-q',
-   p:['Es plata que el paciente deja antes, para usar después.','Se registra desde la ficha del paciente con «💜 Anticipo».','Cuando se atiende, se descuenta sola y el panel dice cuánto queda debiendo.','Lo pagado a un plan es aparte: lo usa solo ese plan.']},
+   p:['Es plata que el paciente deja antes, para usar después.','Se registra desde la ficha del paciente con «💜 Anticipo».','Cuando se atiende, en «Deja hoy» va solo la plata NUEVA de ese día (si no trae nada, 0): el saldo a favor se descuenta solo al guardar y la barra dice cuánto queda debiendo.','Si se anotó por error lo que ya había dejado, «✏️ Corregir cobro» a lo correcto: el saldo a favor se usa solo.','Lo pagado a un plan es aparte: lo usa solo ese plan.']},
   {q:'¿Cómo dejo anotado un tratamiento que le recomendé?', k:'recomendado recomendar presupuesto pendiente decidir despues indeciso', v:'atencion', f:'#pre-list',
    p:['En la atención, en «¿Le recomendaste algo más?», elegí el tratamiento y su presupuesto.','Queda en Recordatorios para hacerle seguimiento.','Si después decide hacerlo por etapas, tocá «🦷 Armar plan» desde Recordatorios.']},
   {q:'¿Cómo mando un recordatorio por WhatsApp?', k:'whatsapp recordatorio mensaje avisar confirmar cita saldo escribir', v:'agenda', f:'#rem-list',
@@ -16902,20 +16902,29 @@ function mdYm(ym,d){var p=ym.split('-'), x=new Date(+p[0],+p[1]-1+d,1); return x
 function mdMesNom(ym){var p=String(ym).split('-'); return (MESES[(+p[1]||1)-1]||'').toLowerCase()}
 function mdMediana(a){if(!a.length)return null; a=a.slice().sort(function(x,y){return x-y}); var m=Math.floor(a.length/2); return a.length%2?a[m]:Math.round((a[m-1]+a[m])/2)}
 function mdRedOrigen(c){var t=mdCanalTipo(c||''); return !c||t==='ant'?'Sin dato':c}
+/* Tres fechas distintas, cada una con su nombre (Jarvis, punto 3):
+   · LLEGÓ: el mes de su primera visita atendida (de ahí sale la fila de la pauta);
+   · SE ATENDIÓ: lo facturado en sus visitas, por la fecha de la atención;
+   · ENTRÓ A LA CAJA: lo que pagó, en la fecha en que lo pagó; los mismos movimientos que Caja (filasCaja):
+     el anticipo el día que se pagó, el cobro de la visita ese día, el pago posterior el día del pago,
+     y lo pagado con saldo a favor no se cuenta otra vez. Lo que adelantó antes de su primera visita va a su 1er mes. */
+function mdCajaPorPac(){
+  var m={}; filasCaja(DATA).forEach(function(r){var k=keyPac(r.paciente), v=num(r.acuenta); if(!k||!(Math.abs(v)>0.009)||!r.fecha)return;
+    (m[k]=m[k]||[]).push({f:r.fecha,v:v})}); return m}
 function mdPautaCohortes(n){
   var hoy=hoyISO(), mesAct=hoy.slice(0,7), meses=[]; for(var i=n-1;i>=0;i--)meses.push(mdYm(mesAct,-i));
-  var pac={};
+  var pac={}, caja=mdCajaPorPac();
   DATA.forEach(function(r){var k=keyPac(r.paciente); if(!k)return;
-    var P=pac[k]=pac[k]||{k:k,nombre:r.paciente,ats:[],cob:{},cel:'',min:''};
+    var P=pac[k]=pac[k]||{k:k,nombre:r.paciente,ats:[],cob:{},cel:'',min:'',fac:0};
     if(r.celular)P.cel=r.celular;
     if(r.fecha&&(!P.min||r.fecha<P.min))P.min=r.fecha;
-    var ym=(r.fecha||'').slice(0,7);
-    if(esAnticipo(r)){P.cob[ym]=(P.cob[ym]||0)+num(r.acuenta); return}
-    if(!esAtencion(r)||r.estado!=='Atendido')return;
-    P.ats.push(r); P.cob[ym]=(P.cob[ym]||0)+num(r.acuenta)-usoSaldoDe(r)});
+    if(!esAtencion(r)||esAnticipo(r)||r.estado!=='Atendido')return;
+    P.ats.push(r); P.fac+=num(r.total)});
   var lista=Object.keys(pac).map(function(k){var P=pac[k]; if(!P.ats.length)return null;
     P.ats.sort(function(a,b){return (a.fecha||'').localeCompare(b.fecha||'')||(a.hora||'').localeCompare(b.hora||'')});
     var r0=P.ats[0]; P.ym=r0.fecha.slice(0,7); P.nombre=r0.paciente;
+    /* entró a la caja, por mes de pago; lo de antes de llegar, a su 1er mes */
+    (caja[k]||[]).forEach(function(x){var ym=x.f.slice(0,7); if(ym<P.ym)ym=P.ym; P.cob[ym]=(P.cob[ym]||0)+x.v});
     /* si su primera visita en el panel no es «Nuevo» y no hay nada suyo anterior (cita, anticipo),
        ya era paciente de antes: no cuenta como pauta */
     P.pre=!!r0.tipo&&r0.tipo!=='Nuevo'&&!(P.min&&P.min<r0.fecha); P.red=P.pre?'Ya era paciente':mdRedOrigen(r0.canal); P.srv=mdPrincipal([r0]);
@@ -16924,8 +16933,8 @@ function mdPautaCohortes(n){
     P.volvio=P.ats.length>1; return P}).filter(Boolean);
   var celdas={};
   lista.forEach(function(P){if(P.pre||meses.indexOf(P.ym)<0)return;
-    var key=P.ym+'|'+P.red, c=celdas[key]=celdas[key]||{ym:P.ym,red:P.red,n:0,m:[0,0,0],tot:0,vol:0,trat:0,dias:[],pacs:[]};
-    c.n++; c.pacs.push(P); if(P.volvio)c.vol++; if(P.dias!==null){c.trat++; c.dias.push(P.dias)}
+    var key=P.ym+'|'+P.red, c=celdas[key]=celdas[key]||{ym:P.ym,red:P.red,n:0,m:[0,0,0],tot:0,fac:0,vol:0,trat:0,dias:[],pacs:[]};
+    c.n++; c.pacs.push(P); c.fac+=P.fac; if(P.volvio)c.vol++; if(P.dias!==null){c.trat++; c.dias.push(P.dias)}
     for(var j=0;j<3;j++)c.m[j]+=P.cob[mdYm(P.ym,j)]||0;
     Object.keys(P.cob).forEach(function(ym){if(ym>=P.ym)c.tot+=P.cob[ym]})});
   /* los que volvieron el último mes, según por dónde habían llegado */
@@ -16950,7 +16959,7 @@ function mdPautaQuienes(ym,red,filtro){
   var tot=function(P){return ant?(P.cob[C.mesAct]||0):Object.keys(P.cob).filter(function(m){return m>=P.ym}).reduce(function(a,m){return a+P.cob[m]},0)};
   L.sort(function(a,b){return tot(b)-tot(a)});
   var f=function(d){return d?d.slice(8,10)+'/'+d.slice(5,7):''};
-  openModal('<h3>'+esc(tit)+'</h3><p class="mini">'+L.length+' paciente'+(L.length===1?'':'s')+' · ordenados por lo que dejaron'+(ant?' este mes':'')+'</p><div class="md-pt-q">'+L.map(function(P){
+  openModal('<h3>'+esc(tit)+'</h3><p class="mini">'+L.length+' paciente'+(L.length===1?'':'s')+' · ordenados por lo que pagaron'+(ant?' este mes':' (lo que entró a la caja)')+'</p><div class="md-pt-q">'+L.map(function(P){
     var fechas=P.ats.map(function(r){return f(r.fecha)});
     return '<div class="md-pt-qr"><div><b>'+esc(P.nombre)+'</b><small>'+(P.srv?esc(P.srv)+' · ':'')+P.ats.length+' visita'+(P.ats.length===1?'':'s')+': '+esc(fechas.join(', '))+'</small>'+
       '<div class="md-pt-chs">'+(P.volvio?'<span class="md-pt-ch" style="--c:#2F6FA8">volvió</span>':'<span class="md-pt-ch gris">vino una vez</span>')+(P.dias!==null?'<span class="md-pt-ch" style="--c:#2E7D5B">tratamiento '+esc(P.dias?mdDiasTxt(P.dias)+' después':'el mismo día')+'</span>':'')+'</div></div>'+
@@ -16971,8 +16980,9 @@ function renderPautaTab(){
   var todas=Object.keys(cel).map(function(k){return cel[k]});
   var mejor=todas.filter(function(c){return c.n>=2&&mdPautable(c.red)}).sort(function(a,b){return b.tot-a.tot})[0];
   var rec=mejor?(function(){var desp=mejor.tot-mejor.m[0], pc=mejor.tot>0?Math.round(desp/mejor.tot*100):0, md=mdMediana(mejor.dias);
-      return '<div class="md-pa-rec"><small>LA PAUTA QUE MÁS RINDIÓ · '+esc(rango.toUpperCase())+'</small><h3>'+esc(mejor.red)+' de '+esc(nom(mejor.ym))+': '+mejor.n+' nuevos que ya dejaron '+bs(Math.round(mejor.tot))+'</h3><ul>'+
-        (pc>0?'<li>El '+pc+'% llegó después del primer mes, cuando volvieron.</li>':'<li>Todo lo dejaron el mes que llegaron.</li>')+
+      return '<div class="md-pa-rec"><small>LA PAUTA QUE MÁS RINDIÓ · '+esc(rango.toUpperCase())+'</small><h3>'+esc(mejor.red)+' de '+esc(nom(mejor.ym))+': '+mejor.n+' nuevos que ya pagaron '+bs(Math.round(mejor.tot))+'</h3><ul>'+
+        (pc>0?'<li>El '+pc+'% de esa plata entró después de su primer mes.</li>':'<li>Todo lo pagaron el mes que llegaron.</li>')+
+        '<li>Se les atendió por '+bs(Math.round(mejor.fac))+' (lo facturado en sus visitas).</li>'+
         (md!==null?(md===0?'<li>Los que se hicieron un tratamiento se lo hicieron el mismo día de la primera visita (mediana).</li>':'<li>Los que se hicieron un tratamiento tardaron '+mdDiasTxt(md)+' desde la primera visita (mediana).</li>'):'')+
         '<li>'+mejor.vol+' de '+mejor.n+' volvieron.</li></ul></div>'})()
     :'<div class="md-pa-rec"><small>TODAVÍA POCOS DATOS</small><h3>Hacen falta 2 o más pacientes nuevos por red de pauta y mes</h3><ul><li>Cargá «¿Por dónde nos encontró?» en cada atención.</li></ul></div>';
@@ -16980,16 +16990,16 @@ function renderPautaTab(){
   var filas='';
   mesesV.slice().reverse().forEach(function(ym){
     var cs=todas.filter(function(c){return c.ym===ym}).sort(function(a,b){return b.tot-a.tot});
-    filas+='<tr class="md-pt-mes"><td colspan="9">LLEGARON EN '+esc(mesLabel(ym).toUpperCase())+(cs.length?'':' · nadie todavía')+'</td></tr>';
+    filas+='<tr class="md-pt-mes"><td colspan="10">LLEGARON EN '+esc(mesLabel(ym).toUpperCase())+(cs.length?'':' · nadie todavía')+'</td></tr>';
     cs.forEach(function(c){
       var fut=function(j){return mdYm(ym,j)>C.mesAct}, md=mdMediana(c.dias), w=function(v){return (v/maxT*100).toFixed(1)+'%'};
       var ab=function(fl){return ' onclick="event.stopPropagation();mdPautaQuienes(\''+ym+'\',\''+jss(c.red)+'\',\''+fl+'\')"'};
       filas+='<tr class="md-pt-clic" title="Tocá para ver quiénes son"'+ab('')+'><td><span class="md-pt-red"><i style="background:'+mdColRed(c.red)+'"></i>'+esc(c.red)+'</span></td><td><u>'+c.n+'</u></td>'+
         [0,1,2].map(function(j){return '<td class="md-pt-m'+j+'">'+(fut(j)?'—':esc(bs(Math.round(c.m[j]))))+'</td>'}).join('')+
-        '<td class="md-pt-tot">'+esc(bs(Math.round(c.tot)))+'</td><td'+(c.vol?ab('vol'):'')+'>'+(c.vol?'<u>'+c.vol+' de '+c.n+'</u>':c.vol+' de '+c.n)+'</td><td'+(c.trat?ab('trat'):'')+'>'+(c.trat?'<u>'+c.trat+' de '+c.n+'</u>':c.trat+' de '+c.n)+(md!==null?'<small>'+esc(md===0?'el mismo día':'en '+mdDiasTxt(md))+'</small>':'')+'</td>'+
+        '<td class="md-pt-tot">'+esc(bs(Math.round(c.tot)))+'</td><td class="md-pt-fac">'+esc(bs(Math.round(c.fac)))+'</td><td'+(c.vol?ab('vol'):'')+'>'+(c.vol?'<u>'+c.vol+' de '+c.n+'</u>':c.vol+' de '+c.n)+'</td><td'+(c.trat?ab('trat'):'')+'>'+(c.trat?'<u>'+c.trat+' de '+c.n+'</u>':c.trat+' de '+c.n)+(md!==null?'<small>'+esc(md===0?'el mismo día':'en '+mdDiasTxt(md))+'</small>':'')+'</td>'+
         '<td><div class="md-pt-bar"><i style="width:'+w(c.m[0])+';background:#2E7D5B"></i><i style="width:'+w(c.m[1])+';background:#2F6FA8"></i><i style="width:'+w(c.m[2])+';background:#7F5DB8"></i></div></td></tr>'})});
-  var tabla='<div class="md-pa-mx"><table class="md-pt-t"><tr><th>Red por la que llegó</th><th>Nuevos</th><th>Su 1er mes</th><th>2º mes</th><th>3er mes</th><th>Total</th><th>Volvieron</th><th>Hicieron tratamiento</th><th></th></tr>'+filas+'</table></div>'+
-    '<div class="md-pa-ley"><span><i style="background:#2E7D5B"></i>el mes que llegaron</span><span><i style="background:#2F6FA8"></i>el mes siguiente</span><span><i style="background:#7F5DB8"></i>dos meses después</span><span>Total: lo que dejaron desde que llegaron (cobrado más lo adelantado). «Hicieron tratamiento»: algo más que la consulta. Solo cuenta a los que llegaron como paciente nuevo. Tocá una fila para ver quiénes son.</span></div>';
+  var tabla='<div class="md-pa-mx"><table class="md-pt-t"><tr><th>Red por la que llegó</th><th>Nuevos</th><th>Entró a la caja<br>su 1er mes</th><th>2º mes</th><th>3er mes</th><th>Total que entró</th><th>Se atendió<br><small>(facturado)</small></th><th>Volvieron</th><th>Hicieron tratamiento</th><th></th></tr>'+filas+'</table></div>'+
+    '<div class="md-pa-ley"><span><i style="background:#2E7D5B"></i>entró el mes que llegaron</span><span><i style="background:#2F6FA8"></i>el mes siguiente</span><span><i style="background:#7F5DB8"></i>dos meses después</span><span><b>Llegó</b>: el mes de su primera visita. <b>Entró a la caja</b>: lo que pagaron, en el mes en que lo pagaron (lo mismo que Caja); lo que adelantaron antes de su primera visita cuenta en su 1er mes y lo pagado con saldo a favor no se cuenta dos veces. <b>Se atendió</b>: lo facturado en sus visitas desde que llegaron, por la fecha de la atención. «Hicieron tratamiento»: algo más que la consulta. Solo cuenta a los que llegaron como paciente nuevo. Tocá una fila para ver quiénes son.</span></div>';
   var mxA=Math.max.apply(null,C.antiguos.map(function(a){return a.bs}).concat([1])), totA=C.antiguos.reduce(function(a,x){return a+x.bs},0), nA=C.antiguos.reduce(function(a,x){return a+x.n},0);
   var ant='<div class="md-pt-cj"><h4>🔁 Los que volvieron en '+esc(nom(C.mesAct))+': ¿por dónde habían llegado?</h4>'+
     (C.antiguos.length?C.antiguos.slice(0,8).map(function(a){return '<div class="md-pt-f md-pt-clic" title="Tocá para ver quiénes son" onclick="mdPautaQuienes(\'ant\',\''+jss(a.red)+'\',\''+a.ym+'\')"><span class="md-pt-red"><i style="background:'+mdColRed(a.red)+'"></i>'+esc(a.red==='Ya era paciente'?'Ya eran pacientes antes del panel':a.red+' · '+nom(a.ym))+' <u>('+a.n+')</u></span><div class="md-pt-bar"><i style="width:'+(a.bs/mxA*100).toFixed(0)+'%;background:'+mdColRed(a.red)+'"></i></div><b>'+esc(bs(Math.round(a.bs)))+'</b></div>'}).join('')+
@@ -17018,7 +17028,7 @@ function renderPautaTab(){
       '<div class="md-pt-bb"><i style="width:'+(x.tot/mxF*100).toFixed(0)+'%"></i><span>'+esc(bs(Math.round(x.tot)))+'</span></div><div class="md-pt-pv">'+esc(bs(Math.round(x.tot/x.vis)))+'<small>'+x.vis+' visita'+(x.vis===1?'':'s')+'</small></div>'+wa(x)+'</div>'}).join('');
   var totTop=top.reduce(function(a,x){return a+x.tot},0), dePauta=top.filter(function(x){return /facebook|instagram|tiktok|google/i.test(x.P.red)}).reduce(function(a,x){return a+x.tot},0);
   var vis=C.lista.reduce(function(a,P){return a+P.ats.filter(function(r){return r.fecha>=desde}).length},0), fac=C.lista.reduce(function(a,P){return a+P.ats.filter(function(r){return r.fecha>=desde}).reduce(function(b,r){return b+num(r.total)},0)},0);
-  var dejan='<div class="card md-pt-top"><h2>🏆 Los que más dejan</h2><p class="hint">Facturado de '+esc(rango)+', con la red y el mes por los que llegó cada paciente. Ticket promedio: <b>'+esc(bs(Math.round(fac/(vis||1))))+'</b> por visita.</p>'+
+  var dejan='<div class="card md-pt-top"><h2>🏆 Los que más dejan</h2><p class="hint">Se atendió (facturado, por fecha de atención) en '+esc(rango)+', con la red y el mes por los que llegó cada paciente. Ticket promedio: <b>'+esc(bs(Math.round(fac/(vis||1))))+'</b> por visita.</p>'+
     (top.length?pod+'<div class="md-pt-ls">'+resto+'</div><p class="mini" style="margin-top:8px">Los '+top.length+' que más dejan suman <b>'+esc(bs(Math.round(totTop)))+'</b>: el '+Math.round(dePauta/(totTop||1)*100)+'% llegó por Facebook, Instagram, TikTok o Google.</p>':'<p class="mini">Sin atenciones en el periodo.</p>')+'</div>';
   /* la pauta por servicio del mismo rango */
   var filasRango=soloAtenciones(sinAnticipos(DATA)).filter(function(r){return (r.fecha||'')>=desde});
@@ -17031,7 +17041,7 @@ function mdPautaEn(box,filas,periodo){
   if(!D.pacs.length){box.innerHTML='<h2>🦷 Por servicio</h2><p class="hint">Sin pacientes nuevos en '+esc(periodo)+'.</p>'; return}
   var lista=Object.keys(cel).map(function(k){return cel[k]}), max=0; lista.forEach(function(c){max=Math.max(max,c.bs)});
   var mejorFila={}; D.srvs.forEach(function(s){var m=null; D.canales.forEach(function(c){var x=cel[s+'|'+c]; if(x&&(!m||x.bs>m.bs))m=x}); if(m)mejorFila[s]=m.canal});
-  box.innerHTML='<h2>🦷 Por servicio · pacientes nuevos de '+esc(periodo)+'</h2><p class="hint">Qué servicio trae cada red (servicio principal de la primera visita) y cuánto dejaron esos pacientes.</p><div class="md-pa-mx"><table><tr><th>Servicio</th>'+
+  box.innerHTML='<h2>🦷 Por servicio · pacientes nuevos de '+esc(periodo)+'</h2><p class="hint">Qué servicio trae cada red (servicio principal de la primera visita) y cuánto pagaron esos pacientes desde que llegaron (lo que entró a la caja, igual que en la tabla de arriba).</p><div class="md-pa-mx"><table><tr><th>Servicio</th>'+
     D.canales.map(function(c){return '<th><i style="background:'+mdColRed(c)+'"></i>'+esc(c)+'</th>'}).join('')+'<th class="md-pa-th-tot">Total</th></tr>'+
     D.srvs.map(function(s){return '<tr><td>'+esc(nomS(s))+'</td>'+D.canales.map(function(c){var x=cel[s+'|'+c]; if(!x)return '<td><span class="md-pa-c h0">—</span></td>';
       var f=max?x.bs/max:0, h=f>=.6?'h3':f>=.25?'h2':'h1';
@@ -17049,12 +17059,13 @@ function mdPaFilasTot(D){
   return out+'<tr class="md-pa-tot"><td>Total</td>'+D.canales.map(function(c){return mdPaTotCel(D.pacs.filter(function(p){return p.canal===c}))}).join('')+mdPaTotCel(D.pacs,1)+'</tr>'}
 function mdPautaCsv(){
   var C=mdPautaCohortes(MD_PT_N), q=function(v){v=String(v==null?'':v); return /[";\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  var L=[['Mes de llegada','Red','Nuevos','Su 1er mes','2º mes','3er mes','Total','Volvieron','Hicieron tratamiento','Días hasta el tratamiento (mediana)']];
+  var L=[['Mes de llegada (primera visita)','Red','Nuevos','Entró a la caja su 1er mes','Entró el 2º mes','Entró el 3er mes','Total que entró a la caja','Se atendió (facturado)','Volvieron','Hicieron tratamiento','Días hasta el tratamiento (mediana)']];
   Object.keys(C.celdas).map(function(k){return C.celdas[k]}).sort(function(a,b){return a.ym.localeCompare(b.ym)||b.tot-a.tot}).forEach(function(c){
-    L.push([mesLabel(c.ym),c.red,c.n,Math.round(c.m[0]),mdYm(c.ym,1)>C.mesAct?'':Math.round(c.m[1]),mdYm(c.ym,2)>C.mesAct?'':Math.round(c.m[2]),Math.round(c.tot),c.vol,c.trat,mdMediana(c.dias)])});
-  L.push([]); L.push(['Paciente','Llegó en','Red','Visitas','Total que dejó (cobrado)']);
+    L.push([mesLabel(c.ym),c.red,c.n,Math.round(c.m[0]),mdYm(c.ym,1)>C.mesAct?'':Math.round(c.m[1]),mdYm(c.ym,2)>C.mesAct?'':Math.round(c.m[2]),Math.round(c.tot),Math.round(c.fac),c.vol,c.trat,mdMediana(c.dias)])});
+  L.push([]); L.push(['Paciente','Primera visita','Red','Visitas','Se atendió (facturado)','Entró a la caja (lo que pagó, por fecha de pago)']);
   C.lista.filter(function(P){return !P.pre&&C.meses.indexOf(P.ym)>=0}).forEach(function(P){
-    L.push([P.nombre,mesLabel(P.ym),P.red,P.ats.length,Math.round(Object.keys(P.cob).filter(function(ym){return ym>=P.ym}).reduce(function(a,ym){return a+P.cob[ym]},0))])});
+    L.push([P.nombre,P.ats[0].fecha,P.red,P.ats.length,Math.round(P.fac),Math.round(Object.keys(P.cob).filter(function(ym){return ym>=P.ym}).reduce(function(a,ym){return a+P.cob[ym]},0))])});
+  L.push([]); L.push(['Entró a la caja = los mismos movimientos que Caja: el anticipo el día que se pagó, cada pago el día que se pagó; lo pagado con saldo a favor no se cuenta dos veces; lo adelantado antes de la primera visita va a su 1er mes.']);
   var csv='﻿'+L.map(function(r){return r.map(q).join(';')}).join('\n');
   var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
   a.download=mdNomArch('Pauta '+clinica()+' '+C.meses[0]+' a '+C.mesAct)+'.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){URL.revokeObjectURL(a.href); a.remove()},500)}
@@ -17091,7 +17102,7 @@ function mdEsConsulta(nom){return /consulta|valoraci|control|diagnost/.test(asis
 /* las redes en las que se puede poner plata (referidos, antiguos o el local no) */
 function mdPautable(red){return ['fb','ig','tt','go'].indexOf(mdCanalTipo(red||''))>=0}
 function mdPautaDatos(filas,origen){
-  var rows=filas||periodoRows(), nuevos=nuevosDelPeriodo(rows), porPac={};
+  var rows=filas||periodoRows(), nuevos=nuevosDelPeriodo(rows), porPac={}, caja=mdCajaPorPac();
   rows.forEach(function(r){var k=keyPac(r.paciente); if(!k||!nuevos[k]||r.estado!=='Atendido')return; (porPac[k]=porPac[k]||[]).push(r)});
   var pacs=[], nombres={};
   Object.keys(porPac).forEach(function(k){
@@ -17100,9 +17111,9 @@ function mdPautaDatos(filas,origen){
     var cand=sinCons.length?sinCons:lineas, princ=cand.slice().sort(function(a,b){return montoLinea(b)-montoLinea(a)})[0];
     var srv=princ?mdSrvClave(princ.nom):'sin servicio';
     if(princ){var b=mdLindo(mdSrvBase(princ.nom)); (nombres[srv]=nombres[srv]||{})[b]=(nombres[srv][b]||0)+1}
-    var desde=r0.fecha, dejo=0, visitas=0;
-    DATA.forEach(function(x){if(keyPac(x.paciente)!==k||(x.fecha||'')<desde)return;
-      if(esAnticipo(x))dejo+=num(x.acuenta); else if(esAtencion(x)){dejo+=num(x.acuenta)-usoSaldoDe(x); if(x.estado==='Atendido')visitas++}});
+    /* lo que pagó: lo mismo que «Entró a la caja» de la tabla por mes de llegada (también lo adelantado antes de su primera visita) */
+    var dejo=(caja[k]||[]).reduce(function(a,x){return a+x.v},0), visitas=0;
+    DATA.forEach(function(x){if(keyPac(x.paciente)===k&&esAtencion(x)&&!esAnticipo(x)&&x.estado==='Atendido'&&(x.fecha||'')>=r0.fecha)visitas++});
     pacs.push({k:k,nombre:r0.paciente,fecha:r0.fecha,canal:origen?mdRedOrigen(r0.canal):((r0.canal||'Sin dato').trim()||'Sin dato'),srv:srv,dejo:Math.round(dejo*100)/100,vuelve:visitas>1})});
   var nomSrv={}; Object.keys(nombres).forEach(function(s){nomSrv[s]=Object.keys(nombres[s]).sort(function(a,b){return nombres[s][b]-nombres[s][a]})[0]}); nomSrv['sin servicio']='Sin servicio cargado';
   var cel={}, porCanal={}, porSrv={};
@@ -17157,7 +17168,7 @@ function mdPauta(){
   if(ref.length)tips.push('<div class="md-pa-tip"><b>🗣 '+ref.length+' llegaron recomendados</b>No cuestan pauta: un beneficio por traer a un amigo puede rendir.</div>');
   var sd=D.pacs.filter(function(p){return p.canal==='Sin dato'});
   if(sd.length)tips.push('<div class="md-pa-tip"><b>❔ '+sd.length+' sin «¿Por dónde nos encontró?»</b>Cargalo en cada atención para que esto sea más exacto.</div>');
-  box.innerHTML='<h2>📣 Pauta por servicio</h2><p class="hint" style="margin:2px 0 12px">Qué servicio trae cada red y cuánto dejaron esos pacientes desde que llegaron. '+esc(periodo.charAt(0).toUpperCase()+periodo.slice(1))+' · '+D.pacs.length+' pacientes nuevos.</p>'+
+  box.innerHTML='<h2>📣 Pauta por servicio</h2><p class="hint" style="margin:2px 0 12px">Qué servicio trae cada red y cuánto pagaron esos pacientes desde que llegaron (lo que entró a la caja). '+esc(periodo.charAt(0).toUpperCase()+periodo.slice(1))+' · '+D.pacs.length+' pacientes nuevos.</p>'+
     rec+'<div class="md-pa-mx"><table>'+th+tb+'</table></div>'+
     '<div class="md-pa-ley"><span><i class="h3"></i>dejó más</span><span><i class="h2"></i>medio</span><span><i class="h1"></i>menos</span><span><i class="top"></i>la mejor red de cada servicio</span><span>Tocá una casilla para ver esos pacientes.</span></div>'+
     (tips.length?'<div class="md-pa-tips">'+tips.slice(0,3).join('')+'</div>':'')}
@@ -21179,6 +21190,13 @@ try{
   ASIS_AYUDA.push({q:'¿Qué le pregunto a Sonri sobre los pacientes?', k:'pregunto a sonri cuanto debe saldo deuda quien debe no vuelve meses como vamos mes preguntar',
     v:'midia', f:'#asis-yo',
     p:['Tocame (abajo a la derecha) y entrá en «❓ ¿Cómo hago…?».','Escribí, por ejemplo: «¿cuánto debe Juan Pérez?», «¿quién debe?» o «¿quién no vuelve hace 6 meses?» (también «…que se hizo limpieza»).','La dueña y recepción también pueden preguntar «¿cómo vamos este mes?».','La respuesta sale de los datos del panel; nada se manda afuera.']});
+  /* 12/2026: saldo a favor sin cobrar dos veces, nombre de la doctora y la pauta con sus tres fechas */
+  ASIS_NOVEDADES.push({id:'favor-deja-hoy', f:'2026-12-11', si:function(){return esAdmin()}, t:'💜 El saldo a favor ya no se cobra dos veces',
+    x:'Si el paciente tiene saldo a favor, en «Deja hoy» va solo la plata nueva de hoy. Si anotás de más, te pregunto si es plata nueva; si no, pongo 0 y se descuenta solo. La barra ya dice lo que queda debiendo después del saldo a favor, y al corregir un cobro a menos el saldo a favor se usa solo.', ayuda:/saldo a favor \(anticipo\)/});
+  ASIS_NOVEDADES.push({id:'prof-nombre', f:'2026-12-11', si:function(){return esAdmin()}, t:'👩‍⚕️ Una doctora, un solo nombre',
+    x:'«Dra. BRENDA» o «dra brenda» se guardan como «Dra. Brenda», como está en Ajustes, así su producción y sus comisiones no se parten. Si se escribe parecido («Dra. Brendada»), te pregunto «¿Quisiste decir…?».'});
+  ASIS_NOVEDADES.push({id:'pauta-fechas', f:'2026-12-11', si:function(){return ROL==='pauta'||esAdmin()}, t:'📣 Pauta: llegó, se atendió y entró a la caja',
+    x:'La pauta ahora separa tres cosas: cuándo llegó el paciente (su primera visita), lo que se le atendió (facturado) y cuándo entró la plata (igual que Caja). Un pago de diciembre por una visita de noviembre cuenta en diciembre, y lo adelantado antes de la primera visita va a su primer mes.'});
 })();
 /* ===== fin INFORME SEMANAL Y PREGUNTAS A SONRI ===== */
 </script>
