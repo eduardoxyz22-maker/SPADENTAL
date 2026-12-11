@@ -14822,7 +14822,9 @@ function mdFestejo(r){
   var h=$('#modal h3'); if(!h||!/^Atenci[oó]n guardada/.test(h.textContent))return;
   var cols=['var(--lime)','#7FB8E6','#8BCBAA','#F4B8A8','var(--lime-dk)'], conf='';
   for(var i=0;i<16;i++)conf+='<span class="md-conf" style="left:'+((i*37+7)%100)+'%;background:'+cols[i%cols.length]+';animation-delay:'+((i*.11)%1.2).toFixed(2)+'s"></span>';
-  var plata=(esAdmin()||esDoctora())&&num(r&&r.acuenta)>0.009?' · '+bs(r.acuenta)+' cobrado':'';
+  /* lo que puso su saldo a favor no es plata de hoy: va aparte (si no decía «Bs 300 cobrado» sin haber cobrado nada) */
+  var fav=r?Math.round(usoSaldoDe(r)*100)/100:0, mano=Math.max(0,Math.round((num(r&&r.acuenta)-fav)*100)/100);
+  var plata=(esAdmin()||esDoctora())?(mano>0.009?' · '+bs(mano)+' cobrado':'')+(fav>0.009?' · '+bs(fav)+' de su saldo a favor':''):'';
   var div=document.createElement('div'); div.className='md-fiesta';
   div.innerHTML=conf+'<svg class="md-check" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="40" fill="var(--lime-sf)"/>'+
     '<circle class="md-c1" cx="50" cy="50" r="40" fill="none" stroke="#2E7D5B" stroke-width="6" stroke-linecap="round" transform="rotate(-90 50 50)"/>'+
@@ -16046,6 +16048,15 @@ function mdRecomendaciones(){
   MD_PRE_NUEVA=-1}
 
 /* ---------- C · cobro: botones rápidos y barra de lo pagado y lo que debe ---------- */
+/* cuánto del saldo a favor se descuenta al guardar esta atención (la misma cuenta que el aviso 💜):
+   la barra y los botones «Todo/Mitad» lo tienen en cuenta, si no decían «queda debiendo 1.210»
+   cuando en verdad, con Bs 300 a favor, queda debiendo 910 */
+function mdFavorQueSeUsa(t,a,s){
+  try{
+    if(FORM_SALDO>0||!favorAutomatico()||pacAjeno($('#f-paciente').value))return 0;
+    var cr=creditoParaAtencion({id:EDIT_ID||'__nueva',paciente:$('#f-paciente').value.trim(),
+      planId:$('#wrap-plan').style.display==='none'?'':$('#f-plan').value,total:t,acuenta:a,pagos:leerPagos()});
+    return cr>0.009?Math.round(Math.min(Math.max(0,s),cr)*100)/100:0}catch(e){return 0}}
 function mdCobroVivo(){
   var ft=$('#f-total'), fa=$('#f-acuenta'), fs=$('#f-saldo'); if(!ft||!fa||!fs)return;
   var t=num(ft.value), a=num(fa.value), s=num(fs.value), box=$('#md-cobro');
@@ -16058,18 +16069,24 @@ function mdCobroVivo(){
     rap.addEventListener('click',function(e){
       var b=e.target.closest('button'); if(!b)return;
       var tt=num($('#f-total').value), r=b.getAttribute('data-r');
-      var v=r==='todo'?tt:(r==='mitad'?Math.round(tt/2):0);
+      /* «Todo» = lo que paga hoy en mano: el total menos lo que pone su saldo a favor */
+      var fav=mdFavorQueSeUsa(tt,0,tt), cuesta=Math.max(0,Math.round((tt-fav)*100)/100);
+      var v=r==='todo'?cuesta:(r==='mitad'?Math.round(cuesta/2):0);
       fa.value=v?String(v):'0'; fa.dispatchEvent(new Event('input',{bubbles:true}))})}
   var rap2=$('#md-rap');
+  var favT=t>0?mdFavorQueSeUsa(t,0,t):0, enMano=Math.max(0,Math.round((t-favT)*100)/100);
   if(rap2){var bt=rap2.querySelectorAll('button');
-    bt[0].textContent='Todo'+(t>0?' · '+bs(t):''); bt[1].textContent='Mitad'+(t>0?' · '+bs(Math.round(t/2)):'');
-    rap2.style.display=t>0?'':'none'}
+    bt[0].textContent='Todo'+(t>0?' · '+bs(enMano):''); bt[1].textContent='Mitad'+(t>0?' · '+bs(Math.round(enMano/2)):'');
+    rap2.style.display=t>0&&enMano>0.009?'':'none'}
   if(!(t>0)){box.style.display='none'; return}
   box.style.display='';
-  var pag=Math.max(0,Math.min(a,t)), pc=Math.max(0,Math.min(100,pag/t*100));
-  var est=s>0.009?'<div class="md-cobro-est debe">Queda debiendo <b>'+esc(bs(s))+'</b> · va a aparecer en 🔔 Recordatorios › Saldos</div>'
+  var fav=mdFavorQueSeUsa(t,a,s), sd=Math.max(0,Math.round((s-fav)*100)/100);
+  var pag=Math.max(0,Math.min(a+fav,t)), pc=Math.max(0,Math.min(100,pag/t*100));
+  var conFav=fav>0.009?' (después de usar '+esc(bs(fav))+' de su saldo a favor)':'';
+  var est=sd>0.009?'<div class="md-cobro-est debe">Queda debiendo <b>'+esc(bs(sd))+'</b>'+conFav+' · va a aparecer en 🔔 Recordatorios › Saldos</div>'
+    :(fav>0.009?'<div class="md-cobro-est ok">✓ Queda pagado'+(a>0.009?' con lo de hoy y '+esc(bs(fav))+' de su saldo a favor':' con su saldo a favor ('+esc(bs(fav))+')')+'</div>'
     :(a>0.009?'<div class="md-cobro-est ok">✓ Pagado completo'+(a>t+0.009?' · pagó '+esc(bs(a-t))+' de más':'')+'</div>'
-    :'<div class="md-cobro-est nada">Todavía no anotaste lo que dejó hoy</div>');
+    :'<div class="md-cobro-est nada">Todavía no anotaste lo que dejó hoy</div>'));
   box.innerHTML='<div class="md-cobro-b" role="img" aria-label="'+esc('Pagado '+bs(pag)+' de '+bs(t))+'"><i style="width:'+pc.toFixed(1)+'%"></i></div>'+
     '<div class="md-cobro-l"><span>Pagado <b>'+esc(bs(pag))+'</b></span><span>de <b>'+esc(bs(t))+'</b></span></div>'+est}
 
