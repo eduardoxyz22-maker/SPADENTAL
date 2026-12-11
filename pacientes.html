@@ -20717,6 +20717,308 @@ try{
     clearInterval(t); setTimeout(function(){window.mdNbSaludo()},1200)},1500);
 })();
 /* ===== fin NOCHEBUENA ===== */
+/* ===== INFORME SEMANAL Y PREGUNTAS A SONRI ===============================
+   (11/12/2026; el dueño: «que se cree una pestaña que diga informe semanal…
+   y se renueve cada lunes»; «preguntar saldo a Sonri no debería ocupar la
+   API de Claude si es dentro del mismo panel»).
+   Todo se calcula acá, con los datos que el panel ya tiene: no se manda
+   nada a ningún servidor ni a ninguna IA, no cuesta nada y no cambia el
+   Apps Script.
+   1) 📈 Informe (dueña y recepción, como Panel y Caja): la última semana
+      completa (lunes a domingo) contra la anterior; cambia sola cada lunes.
+      Abajo, «Revisión»: lo que hoy no cuadra en la plata y en los planes.
+   2) Sonri contesta preguntas con datos: «¿cuánto debe Juan?», «¿quién
+      debe?», «¿quién no vuelve hace 6 meses?», «¿cómo vamos este mes?».
+      Una doctora solo ve lo suyo (esMia), igual que en el resto del panel.
+   ======================================================================= */
+(function(){
+  /* ---------- fechas ---------- */
+  function sumarDias(s,n){var d=parseISO(s); d.setDate(d.getDate()+n); return iso(d)}
+  function lunesDe(s){var d=parseISO(s); d.setDate(d.getDate()-((d.getDay()+6)%7)); return iso(d)}
+  var DIAS=['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+  function diaSemana(s){return DIAS[parseISO(s).getDay()]}
+  function rangoTxt(a,b){var pa=a.split('-'),pb=b.split('-'), ma=MESES[(+pa[1])-1].toLowerCase(), mb=MESES[(+pb[1])-1].toLowerCase();
+    return pa[1]===pb[1]?'del '+(+pa[2])+' al '+(+pb[2])+' de '+mb:'del '+(+pa[2])+' de '+ma+' al '+(+pb[2])+' de '+mb}
+  function pct(a,b){return b>0.009?Math.round((a-b)/b*100):null}
+  function flecha(p){return p===null?'':(p>=0?'▲ '+p+'%':'▼ '+Math.abs(p)+'%')}
+
+  /* ---------- números de un período (mismas cuentas que el Informe del mes) ---------- */
+  function datosRango(desde,hasta){
+    var en=function(r){return r.fecha&&r.fecha>=desde&&r.fecha<=hasta};
+    var todos=DATA.filter(en), rows=soloAtenciones(todos);
+    var fact=rows.reduce(function(a,r){return a+num(r.total)},0);
+    var caja=totalCobros(filasCaja(DATA).filter(en));
+    var nuevos=nuevosDelPeriodo(rows), canal={}, primera={};
+    rows.forEach(function(r){var k=keyPac(r.paciente); if(!k||!nuevos[k])return; if(!primera[k]||r.fecha<primera[k].fecha)primera[k]=r});
+    Object.keys(primera).forEach(function(k){var c=primera[k].canal||'Sin anotar'; canal[c]=(canal[c]||0)+1});
+    var serv={};
+    rows.forEach(function(r){(r.servicios||[]).forEach(function(s){if(s&&s.nom)serv[s.nom]=(serv[s.nom]||0)+(num(s.cant)||1)})});
+    var noAs=todos.filter(function(r){return r.estado==='No asistió'}), noAsDia={};
+    noAs.forEach(function(r){noAsDia[r.fecha]=(noAsDia[r.fecha]||0)+1});
+    return {fact:fact, caja:caja, nuevos:Object.keys(nuevos).length, canal:canal, serv:serv,
+      atendidos:rows.filter(function(r){return r.estado==='Atendido'}).length, noAs:noAs.length, noAsDia:noAsDia, hay:todos.length>0}}
+
+  /* ---------- quién debe (toda la historia, como Caja) ---------- */
+  function deudores(soloMios){
+    var hoy=hoyISO(), m={};
+    soloAtenciones(DATA).forEach(function(r){
+      if(!(num(r.saldo)>0.009)||!r.paciente)return;
+      if(soloMios&&!esMia(r))return;
+      var k=keyPac(r.paciente); if(!m[k])m[k]={nom:r.paciente, bs:0, n:0, desde:r.fecha||hoy};
+      m[k].bs+=num(r.saldo); m[k].n++; if(r.fecha&&r.fecha<m[k].desde)m[k].desde=r.fecha});
+    return Object.keys(m).map(function(k){var d=m[k]; d.dias=diasEntre(d.desde,hoy); return d}).sort(function(a,b){return b.bs-a.bs})}
+
+  /* ---------- revisión: lo que hoy no cuadra ---------- */
+  function revision(){
+    var L=[];
+    saldosNoCuadran().forEach(function(r){
+      L.push({t:'Plata', cls:'r', quien:r.paciente||'—', f:r.fecha, id:r.id,
+        x:pagoDeMas(r)>0.009?'Pagó '+bs(pagoDeMas(r))+' de más (total '+bs(r.total)+', cobrado '+bs(r.acuenta)+').'
+          :'Figura que debe '+bs(r.saldo)+', pero con el total ('+bs(r.total)+') y lo cobrado ('+bs(r.acuenta)+') '+(faltaPagar(r)>0.009?'le faltan '+bs(faltaPagar(r)):'no le falta pagar nada')+'.',
+        h:'Abrila y corregí el saldo o el total (en 💰 Caja → «No cuadran» está el botón para dejarlo bien).'})});
+    filasCaja(DATA).forEach(function(r){
+      if(!(num(r.acuenta)>0)||esImportada(r))return;
+      var s=sumaPagos(pagosDe(r)); if(Math.abs(s-num(r.acuenta))<=0.01)return;
+      L.push({t:'Cobro', cls:'a', quien:r.paciente||'—', f:r.fecha, id:r.id,
+        x:'Se cobraron '+bs(r.acuenta)+' pero la forma de pago explica '+bs(s)+'.',
+        h:'Abrila y anotá cómo pagó (efectivo, QR, tarjeta o transferencia).'})});
+    Object.keys(PAC).forEach(function(k){
+      var p0=PAC[k], nom=p0&&p0.nombre; if(!nom)return;
+      (p0.planes||[]).forEach(function(p){
+        try{
+          if(!p||p.estado==='cancelado'||!proxSesion(p)||variasVisitasPosible(nom,p))return;
+          var vs=visitasSinMarcar(nom,p); if(!vs.length)return;
+          L.push({t:'Plan', cls:'a', quien:nom, f:vs[0].fecha, plan:p.id,
+            x:'«'+(p.nombre||p.tratamiento||'Plan')+'»: '+vs.length+(vs.length===1?' visita cargada':' visitas cargadas')+' con este plan sin su sesión marcada ('+vs.map(function(r){return fmtFcorta(r.fecha)}).join(', ')+').',
+            h:'Abrí el plan y tocá «✓ Marcar sus sesiones».'})}catch(e){}})});
+    return L.sort(function(a,b){return (b.f||'').localeCompare(a.f||'')})}
+
+  /* ---------- lo que se nota y lo que conviene hacer (reglas, sin IA) ---------- */
+  function notas(A,B,D){
+    var N=[], T=[];
+    var pc=pct(A.caja,B.caja);
+    if(pc!==null)N.push(['Caja', 'Entraron '+bs(A.caja)+', '+(pc>=0?pc+'% más':Math.abs(pc)+'% menos')+' que la semana anterior ('+bs(B.caja)+').']);
+    var sube=[], baja=[];
+    Object.keys(A.serv).concat(Object.keys(B.serv)).forEach(function(s){
+      if(sube.some(function(x){return x.s===s})||baja.some(function(x){return x.s===s}))return;
+      var a=A.serv[s]||0, b=B.serv[s]||0;
+      if(a>=2&&a>=b+2)sube.push({s:s,a:a,b:b}); else if(b>=3&&a<=b-3)baja.push({s:s,a:a,b:b})});
+    sube.sort(function(x,y){return (y.a-y.b)-(x.a-x.b)}); baja.sort(function(x,y){return (y.b-y.a)-(x.b-x.a)});
+    if(sube[0])N.push([sube[0].s, sube[0].a+' esta semana contra '+sube[0].b+' la anterior.']);
+    if(baja[0])N.push([baja[0].s, 'bajó: '+baja[0].a+' esta semana contra '+baja[0].b+' la anterior.']);
+    if(A.nuevos){var cs=Object.keys(A.canal).sort(function(x,y){return A.canal[y]-A.canal[x]}), c0=cs[0];
+      N.push(['Nuevos', A.nuevos+(A.nuevos===1?' paciente nuevo':' pacientes nuevos')+(c0&&c0!=='Sin anotar'?'; '+(A.canal[c0]===A.nuevos?(A.nuevos===1?'llegó':'todos llegaron'):A.canal[c0]+' llegaron')+' por '+c0:'')+'.'+
+        (A.canal['Sin anotar']?' A '+A.canal['Sin anotar']+' no se le anotó de dónde vino.':'')])}
+    var viejas=D.filter(function(d){return d.dias>30}), bsV=viejas.reduce(function(a,d){return a+d.bs},0);
+    if(viejas.length){N.push(['Deudas', viejas.length+(viejas.length===1?' paciente debe':' pacientes deben')+' desde hace más de 30 días ('+bs(bsV)+').']);
+      T.push({t:'Mandar recordatorio de saldo a '+(viejas.length===1?'quien debe':'los '+viejas.length+' que deben')+' hace más de 30 días.', v:'agenda', b:'🔔 Recordatorios'})}
+    if(A.noAs>=2){var dmax=Object.keys(A.noAsDia).sort(function(x,y){return A.noAsDia[y]-A.noAsDia[x]})[0];
+      N.push(['Agenda', A.noAs+' citas con «No asistió»'+(A.noAsDia[dmax]>=2?'; el '+diaSemana(dmax)+' fueron '+A.noAsDia[dmax]:'')+'.']);
+      T.push({t:'Confirmar las citas el día anterior por WhatsApp.', v:'agenda', b:'🔔 Recordatorios'})}
+    if(A.nuevos&&A.canal['Sin anotar'])T.push({t:'Anotar de dónde vino cada paciente nuevo: sin eso no se sabe qué rinde la publicidad.'});
+    return {N:N, T:T}}
+
+  /* ---------- la pestaña ---------- */
+  var INF_LUNES='';
+  function lunesUltimaCompleta(){return sumarDias(lunesDe(hoyISO()),-7)}
+  function renderInforme(){
+    var box=$('#inf-box'); if(!box)return;
+    if(!esAdmin()){box.innerHTML='<div class="empty">El informe es de la dueña y de recepción 🔐</div>'; return}
+    var ult=lunesUltimaCompleta(); if(!INF_LUNES||INF_LUNES>ult)INF_LUNES=ult;
+    var desde=INF_LUNES, hasta=sumarDias(desde,6), A=datosRango(desde,hasta), B=datosRango(sumarDias(desde,-7),sumarDias(desde,-1));
+    var D=deudores(false), debe=D.reduce(function(a,d){return a+d.bs},0), R=revision(), NT=notas(A,B,D);
+    var pcF=pct(A.fact,B.fact), pcC=pct(A.caja,B.caja);
+    var top=Object.keys(A.serv).sort(function(x,y){return A.serv[y]-A.serv[x]||x.localeCompare(y)}).slice(0,6);
+    var linea=!A.hay?'No hay nada cargado en esta semana.'
+      :('Entraron '+bs(A.caja)+' a la caja'+(pcC!==null?' ('+(pcC>=0?'+':'')+pcC+'% contra la semana anterior)':'')+
+        ', se hicieron '+asisPl(A.atendidos,'atención','atenciones')+' y llegaron '+asisPl(A.nuevos,'paciente nuevo','pacientes nuevos')+'.');
+    var tareas=NT.T.slice(); if(R.length)tareas.push({t:'Revisar '+(R.length===1?'la cosa':'las '+R.length+' cosas')+' de «Revisión», más abajo.'});
+    box.innerHTML=
+      '<div class="card inf-cab"><div class="inf-nav">'+
+        '<button type="button" class="btn sec sm" onclick="infMover(-7)" aria-label="Semana anterior">◀</button>'+
+        '<div><h2>📈 Informe semanal</h2><div class="mini">Semana '+rangoTxt(desde,hasta)+(desde===ult?' · se renueva cada lunes':'')+'</div></div>'+
+        '<button type="button" class="btn sec sm" onclick="infMover(7)" aria-label="Semana siguiente"'+(desde>=ult?' disabled':'')+'>▶</button></div>'+
+        '<p class="inf-linea"><b>En una línea:</b> '+esc(linea)+'</p></div>'+
+      '<div class="kpis inf-kpis">'+
+        '<div class="kpi"><div class="k">Facturado</div><div class="v">'+bs(A.fact)+'</div><div class="d">'+(pcF===null?'semana anterior sin datos':flecha(pcF)+' vs semana anterior')+'</div></div>'+
+        '<div class="kpi"><div class="k">Caja</div><div class="v">'+bs(A.caja)+'</div><div class="d">'+(pcC===null?'semana anterior sin datos':flecha(pcC)+' vs semana anterior')+'</div></div>'+
+        '<div class="kpi"><div class="k">Nuevos</div><div class="v">'+n0(A.nuevos)+'</div><div class="d">'+
+          (Object.keys(A.canal).sort(function(x,y){return A.canal[y]-A.canal[x]}).slice(0,3).map(function(c){return esc(c)+' '+A.canal[c]}).join(' · ')||'—')+'</div></div>'+
+        '<div class="kpi"><div class="k">Deben hoy</div><div class="v">'+bs(debe)+'</div><div class="d">'+asisPl(D.length,'paciente','pacientes')+'</div></div></div>'+
+      '<div class="card"><h3 class="inf-h">Lo que más se hizo</h3>'+
+        (top.length?'<table class="inf-tabla"><tr><th>Servicio</th><th>Esta semana</th><th>La anterior</th></tr>'+top.map(function(s){
+          return '<tr><td>'+esc(s)+'</td><td><b>'+n0(A.serv[s])+'</b></td><td>'+n0(B.serv[s]||0)+'</td></tr>'}).join('')+'</table>':'<div class="empty">Sin atenciones esta semana.</div>')+
+        '<h3 class="inf-h">Lo que se nota</h3>'+
+        (NT.N.length?NT.N.map(function(n){return '<div class="inf-nota"><b>'+esc(n[0])+':</b> '+esc(n[1])+'</div>'}).join(''):'<div class="mini">Nada fuera de lo común.</div>')+
+        '<h3 class="inf-h">Para esta semana</h3>'+
+        (tareas.length?'<ul class="inf-tareas">'+tareas.map(function(t){return '<li>'+esc(t.t)+(t.v?' <button type="button" class="btn sec sm" onclick="show(\''+t.v+'\')">'+esc(t.b)+'</button>':'')+'</li>'}).join('')+'</ul>':'<div class="mini">Nada urgente: ¡a seguir así! 🎉</div>')+
+      '</div>'+
+      '<div class="card"><h3 class="inf-h">🔎 Revisión · lo que hoy no cuadra</h3>'+
+        (R.length?R.slice(0,30).map(function(c,i){
+          return '<div class="inf-caso"><div class="inf-caso-t"><span class="inf-sev '+c.cls+'">'+esc(c.t)+'</span>'+esc(c.quien)+(c.f?' · '+fmtFcorta(c.f):'')+'</div>'+
+            '<div class="mini">'+esc(c.x)+'</div><div class="inf-caso-h"><b>Qué hacer:</b> '+esc(c.h)+
+            ' <button type="button" class="btn sec sm" onclick="infAbrirCaso('+i+')">Abrir</button></div></div>'}).join('')+
+          (R.length>30?'<div class="mini">…y '+(R.length-30)+' más.</div>':'')
+        :'<div class="empty">✅ Todo cuadra: saldos, formas de pago y sesiones de los planes.</div>')+
+      '</div>'+
+      '<p class="mini inf-pie">Se calcula en este aparato con los datos del panel: no se manda nada a ninguna IA ni a otro servidor.</p>';
+    INF_CASOS=R}
+  var INF_CASOS=[];
+  window.infAbrirCaso=function(i){var c=INF_CASOS[i]; if(!c)return;
+    if(c.plan){try{verPlan(c.quien,c.plan)}catch(e){verPaciente(c.quien)}} else if(c.id){try{verFicha(c.id)}catch(e){verPaciente(c.quien)}} else verPaciente(c.quien)};
+  window.infMover=function(d){var ult=lunesUltimaCompleta(), n=sumarDias(INF_LUNES||ult,d); if(n>ult)n=ult; INF_LUNES=n; renderInforme()};
+  window.renderInforme=renderInforme;
+
+  function montar(){
+    if($('#v-informe'))return;
+    var pb=document.querySelector('header nav button[data-v="panel"]'), cj=$('#v-caja');
+    if(!pb||!cj)return;
+    var b=document.createElement('button'); b.setAttribute('data-v','informe'); b.textContent='📈 Informe';
+    b.onclick=function(){show('informe')};
+    var cajaB=document.querySelector('header nav button[data-v="caja"]');
+    (cajaB||pb).insertAdjacentElement('afterend',b);
+    var s=document.createElement('section'); s.className='view'; s.id='v-informe'; s.innerHTML='<div id="inf-box"></div>';
+    cj.insertAdjacentElement('afterend',s);
+    var st=document.createElement('style');
+    st.textContent='body.rol-equipo nav button[data-v="informe"],body.rol-pauta nav button[data-v="informe"],body.rol-equipo #v-informe,body.rol-pauta #v-informe{display:none !important}'+
+      '.inf-nav{display:flex;align-items:center;justify-content:space-between;gap:12px}.inf-nav h2{margin:0}.inf-nav>div{flex:1;text-align:center}'+
+      '.inf-linea{margin:12px 0 0;font-size:16px;line-height:1.5}.inf-kpis{margin-top:14px}'+
+      '.inf-h{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--gray,#6b6b63);margin:16px 0 8px}.inf-h:first-child{margin-top:0}'+
+      '.inf-tabla{width:100%;border-collapse:collapse;font-size:15px}.inf-tabla th{text-align:right;font-size:12px;color:var(--gray,#6b6b63);font-weight:600;padding:4px 0}'+
+      '.inf-tabla th:first-child,.inf-tabla td:first-child{text-align:left}.inf-tabla td{text-align:right;padding:7px 0;border-top:1px solid var(--line,#eee)}'+
+      '.inf-nota{background:var(--lime-sf,#F4F8E3);border-left:4px solid var(--lime,#A8C21E);border-radius:10px;padding:10px 12px;margin:0 0 8px;line-height:1.45}'+
+      '.inf-tareas{margin:0;padding-left:20px}.inf-tareas li{margin:0 0 8px;line-height:1.45}'+
+      '.inf-caso{border:1px solid var(--line,#eee);border-radius:12px;padding:10px 12px;margin:0 0 8px}.inf-caso-t{font-weight:800;margin-bottom:4px}'+
+      '.inf-caso-h{margin-top:6px;font-size:14px}.inf-sev{display:inline-block;font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;margin-right:8px}'+
+      '.inf-sev.r{background:#FDE3DE;color:#A3311F}.inf-sev.a{background:#FFF1CC;color:#8A6200}.inf-pie{text-align:center;margin:10px 0 20px}';
+    document.head.appendChild(st);
+    try{MD_NAV_I.informe='M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5'; mdIconosNav()}catch(e){}}
+  try{montar()}catch(e){}
+  var _show=show;
+  show=function(v){
+    if(v==='informe'&&!esAdmin()){toast('El informe es de la dueña y de recepción 🔐',1);return}
+    var r=_show.apply(this,arguments);
+    if(v==='informe'){try{montar(); renderInforme()}catch(e){}}
+    return r};
+  /* si el informe está abierto y llegan datos nuevos, se repinta */
+  try{var _ra=refreshAll; refreshAll=function(){var r=_ra.apply(this,arguments); try{if(asisVista()==='informe')renderInforme()}catch(e){} return r}}catch(e){}
+
+  /* ---------- Sonri contesta con datos ---------- */
+  function normal(s){return asisSinTildes(s).replace(/[¿?¡!.,;:()«»"]/g,' ').replace(/\s+/g,' ').trim()}
+  function visible(r){return !esDoctora()||esMia(r)}
+  /* pacientes cuyo nombre contiene todas las palabras buscadas (o se parecen mucho) */
+  function buscarPac(txt){
+    var ws=normal(txt).split(' ').filter(function(w){return w.length>1&&['el','la','los','las','de','del','paciente','senor','senora','sr','sra'].indexOf(w)<0});
+    if(!ws.length)return [];
+    var vistos={}, out=[];
+    DATA.forEach(function(r){
+      if(!r.paciente||!visible(r))return; var k=keyPac(r.paciente); if(vistos[k])return; vistos[k]=1;
+      var pw=normal(r.paciente).split(' ');
+      var ok=ws.every(function(w){return pw.some(function(p){return p.indexOf(w)===0||(w.length>=5&&asisDist(w,p,1)<=1)})});
+      if(ok)out.push(r.paciente)});
+    /* si uno coincide con el nombre completo, es ese */
+    var exacto=out.filter(function(n){return normal(n)===normal(txt)});
+    return exacto.length===1?exacto:out.sort()}
+  function boton(txt,js,cls){return '<button type="button" class="asis-b '+(cls||'')+'" onclick="'+js+'">'+txt+'</button>'}
+  function celDe(nom){var k=keyPac(nom), c=''; DATA.forEach(function(r){if(keyPac(r.paciente)===k&&r.celular)c=r.celular}); return c}
+  function respDeuda(nom){
+    var ds=deudasDe(nom).filter(visible), tot=ds.reduce(function(a,r){return a+num(r.saldo)},0), nj=jss(nom);
+    var ult=DATA.filter(function(r){return keyPac(r.paciente)===keyPac(nom)&&esAtencion(r)&&r.estado==='Atendido'&&visible(r)})
+      .map(function(r){return r.fecha}).sort().pop();
+    if(!ds.length)return '<strong>'+esc(nom)+'</strong> no debe nada ✅'+(ult?' · su última visita fue el '+fmtF(ult):'')+'.'+
+      '<div class="asis-acc">'+boton('👤 Ver ficha','asisCerrar();verPaciente(\''+nj+'\')','si')+'</div>';
+    var cel=celDe(nom);
+    return '<strong>'+esc(nom)+'</strong> debe <strong>'+bs(tot)+'</strong>, de '+asisPl(ds.length,'visita','visitas')+': '+
+      ds.slice(0,4).map(function(r){return esc((r.servicios||[]).map(function(s){return s.nom}).filter(Boolean).join(', ')||'visita')+' del '+fmtFcorta(r.fecha)+' ('+bs(r.saldo)+')'}).join('; ')+
+      (ds.length>4?'; …':'')+'.'+(ult?' Su última visita fue el '+fmtF(ult)+'.':'')+
+      '<div class="asis-acc">'+boton('💵 Registrar pago','asisCerrar();cobrarSaldoPaciente(\''+nj+'\')','si')+boton('👤 Ver ficha','asisCerrar();verPaciente(\''+nj+'\')')+
+      (cel?'<a class="asis-b" target="_blank" rel="noopener" href="'+esc(waLink(cel,'Hola '+nom.split(' ')[0]+', te escribimos de '+clinica()+'. Te recordamos que quedó un saldo de '+bs(tot)+'. ¡Gracias!'))+'">💬 WhatsApp</a>':'')+'</div>'}
+  function lista(items){return '<div class="asis-li">'+items.join('')+'</div>'}
+  function itemPac(nom,der,sub){return '<button type="button" onclick="asisCerrar();verPaciente(\''+jss(nom)+'\')"><i><b>'+esc(nom)+'</b><small>'+esc(sub||'')+'</small></i>'+(der?'<em>'+esc(der)+'</em>':'')+'<u>Abrir ›</u></button>'}
+  var RESP_LISTA={};
+  window.asisVerTodos=function(k){RESP_LISTA[k]=!RESP_LISTA[k]; try{asisAyudaLista()}catch(e){}};
+
+  function responder(q){
+    var t=normal(q); if(t.length<4)return '';
+    var m;
+    /* ¿quién/quiénes deben? */
+    if(/\b(quien|quienes)\b.*\bdeben?\b|\b(deudores|lista de deudas|cuanto nos deben|cuanto me deben|cuanto deben)\b/.test(t)){
+      var D=deudores(esDoctora()), tot=D.reduce(function(a,d){return a+d.bs},0);
+      if(!D.length)return 'Nadie debe nada ✅';
+      var todos=RESP_LISTA.deben;
+      return 'Deben <strong>'+asisPl(D.length,'paciente','pacientes')+'</strong>, en total <strong>'+bs(tot)+'</strong>. '+(todos?'':'Los que más deben:')+
+        lista((todos?D:D.slice(0,3)).slice(0,40).map(function(d){return itemPac(d.nom,bs(d.bs),'desde el '+fmtF(d.desde)+' · '+asisPl(d.n,'visita','visitas'))}))+
+        '<div class="asis-acc">'+(D.length>3?boton(todos?'Ver menos':'Ver los '+D.length,'asisVerTodos(\'deben\')','si'):'')+boton('🔔 Recordatorios','asisIr(\'agenda\')')+'</div>'}
+    /* ¿cuánto debe X? / saldo de X / deuda de X */
+    m=t.match(/\b(?:cuanto|que)\s+(?:me\s+|nos\s+|le\s+)?debe\s+(?:el\s+|la\s+)?(.+)$/)||t.match(/\b(?:saldo|deuda)\s+(?:de|del)\s+(.+)$/)||t.match(/^(.+?)\s+(?:cuanto debe|debe algo|tiene saldo|tiene deuda)$/);
+    if(m){
+      var ps=buscarPac(m[1]);
+      if(!ps.length)return 'No encuentro a «'+esc(m[1])+'» entre '+(esDoctora()?'tus pacientes':'los pacientes')+'. Probá con el apellido.';
+      if(ps.length===1)return respDeuda(ps[0]);
+      return 'Encontré '+asisPl(ps.length,'paciente','pacientes')+' con ese nombre:'+lista(ps.slice(0,8).map(function(n){
+        var d=deudasDe(n).filter(visible).reduce(function(a,r){return a+num(r.saldo)},0); return itemPac(n,d>0.009?'debe '+bs(d):'no debe','')}))}
+    /* ¿quién no vuelve hace N meses? (opcional: con un tratamiento) */
+    if(/\b(no (vuelve|vuelven|volvio|volvieron|vino|vinieron|viene|vienen)|sin volver|hace (mas de )?\d+ mes)/.test(t)){
+      var mm=t.match(/(\d+)\s*mes/), meses=mm?Math.max(1,+mm[1]):6;
+      var lim=sumarDias(hoyISO(),-Math.round(meses*30.4));
+      var serv=null, todosServ={};
+      DATA.forEach(function(r){(r.servicios||[]).forEach(function(s){if(s&&s.nom)todosServ[s.nom]=1})});
+      Object.keys(todosServ).forEach(function(s){var ns=normal(s); var w=ns.split(' ')[0]; if(!serv&&w.length>=4&&t.indexOf(w.slice(0,Math.min(w.length,6)))>=0)serv=s});
+      var ult={}, tuvo={}, futura={};
+      DATA.forEach(function(r){if(!r.paciente||!visible(r))return; var k=keyPac(r.paciente);
+        if(r.estado==='Agendada'&&r.fecha>=hoyISO())futura[k]=1;
+        if(!esAtencion(r)||r.estado!=='Atendido')return;
+        if(!ult[k]||r.fecha>ult[k].fecha)ult[k]={fecha:r.fecha,nom:r.paciente};
+        if(serv&&(r.servicios||[]).some(function(s){return s&&normal(s.nom).split(' ')[0]===normal(serv).split(' ')[0]}))tuvo[k]=1});
+      var L=Object.keys(ult).filter(function(k){return ult[k].fecha<lim&&!futura[k]&&(!serv||tuvo[k])})
+        .map(function(k){return {nom:ult[k].nom,f:ult[k].fecha,m:Math.floor(diasEntre(ult[k].fecha,hoyISO())/30.4)}}).sort(function(a,b){return a.f.localeCompare(b.f)});
+      if(!L.length)return 'No hay pacientes'+(serv?' de '+esc(serv.toLowerCase()):'')+' sin volver hace más de '+asisPl(meses,'mes','meses')+' (sin contar a los que ya tienen cita) ✅';
+      var todos2=RESP_LISTA.vuelve;
+      return 'Hay <strong>'+asisPl(L.length,'paciente','pacientes')+'</strong>'+(serv?' que se '+(L.length===1?'hizo ':'hicieron ')+esc(serv.toLowerCase())+' y':'')+' sin volver hace más de '+asisPl(meses,'mes','meses')+' (no cuento a quien ya tiene cita). '+(todos2||L.length===1?'':'Los que más tiempo llevan:')+
+        lista((todos2?L:L.slice(0,3)).slice(0,40).map(function(x){return itemPac(x.nom,asisPl(x.m,'mes','meses'),'última visita '+fmtF(x.f))}))+
+        '<div class="asis-acc">'+(L.length>3?boton(todos2?'Ver menos':'Ver los '+L.length,'asisVerTodos(\'vuelve\')','si'):'')+boton('🔔 Recordatorios','asisIr(\'agenda\')')+'</div>'}
+    /* ¿cómo vamos este mes? */
+    if(/\b(como (vamos|va|venimos|estamos)|cuanto (llevamos|cobramos|facturamos|entro|hicimos)|este mes|vs|contra el mes|mes pasado)\b/.test(t)&&!/\bdeb/.test(t)){
+      if(!esAdmin())return 'Los números de toda la clínica son de la dueña y de recepción 🔐';
+      var hoy=hoyISO(), dia=+hoy.slice(8,10), ym=hoy.slice(0,7);
+      var pa=parseISO(ym+'-01'); pa.setMonth(pa.getMonth()-1); var ymA=iso(pa).slice(0,7);
+      var finA=new Date(pa.getFullYear(),pa.getMonth()+1,0).getDate(), diaA=Math.min(dia,finA);
+      var X=datosRango(ym+'-01',hoy), Y=datosRango(ymA+'-01',ymA+'-'+('0'+diaA).slice(-2)), YT=datosRango(ymA+'-01',ymA+'-'+finA);
+      var diasMes=new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate(), proy=dia>=5?X.caja/dia*diasMes:0, pcx=pct(X.caja,Y.caja);
+      return 'A '+asisPl(dia,'día','días')+' del mes llevás <strong>'+bs(X.caja)+'</strong> en caja y '+bs(X.fact)+' facturado. En '+mesLabel(ymA).split(' ')[0].toLowerCase()+
+        ' a esta altura eran '+bs(Y.caja)+(pcx!==null?' (<strong>'+(pcx>=0?'+':'')+pcx+'%</strong>)':'')+'; ese mes cerró con '+bs(YT.caja)+'.'+
+        (proy?' Si sigue así, cerrarías cerca de <strong>'+bs(Math.round(proy/100)*100)+'</strong>.':'')+
+        '<div class="asis-acc">'+boton('📈 Informe semanal','asisIr(\'informe\')','si')+boton('📊 Panel','asisIr(\'panel\')')+'</div>'}
+    if(/\b(como (fue|nos fue|estuvo) la semana|semana pasada|informe semanal)\b/.test(t)){
+      if(!esAdmin())return 'El informe es de la dueña y de recepción 🔐';
+      return 'Está todo en la pestaña <strong>📈 Informe</strong>: la semana pasada contra la anterior, lo que se nota y lo que no cuadra.<div class="asis-acc">'+boton('📈 Abrir el informe','asisIr(\'informe\')','si')+'</div>'}
+    return ''}
+  window.sonriResponder=responder;
+
+  var _ah=asisAyudaHtml;
+  asisAyudaHtml=function(idx){
+    var r=''; try{r=responder(ASIS.q||'')}catch(e){r=''}
+    if(!r)return _ah(idx);
+    return '<div class="asis-av asis-dato"><b>😁 '+esc(ASIS_NOMBRE)+'</b><span>'+r+'</span></div>'+(idx.length?_ah(idx):'')};
+  var _pp=asisPanelPintar;
+  asisPanelPintar=function(){var r=_pp.apply(this,arguments);
+    try{var q=$('#asis-q'); if(q)q.placeholder=esAdmin()?'Ej.: ¿cuánto debe Juan Pérez? · ¿cómo vamos este mes?':'Ej.: ¿cuánto debe Juan Pérez? · saldo, cuota…'}catch(e){} return r};
+  try{var st2=document.createElement('style');
+    st2.textContent='.asis-dato{border-left:4px solid var(--lime,#A8C21E)}.asis-dato>span{display:block;margin-top:6px;line-height:1.5}.asis-dato .asis-acc{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}'+
+      '.asis-dato a.asis-b{text-decoration:none;display:inline-flex;align-items:center}';
+    document.head.appendChild(st2)}catch(e){}
+
+  ASIS_NOVEDADES.push({id:'informe-semanal', f:'2026-12-11', si:function(){return esAdmin()}, t:'📈 Informe semanal, solo, cada lunes',
+    x:'Nueva pestaña «📈 Informe»: la semana pasada contra la anterior (caja, facturado, nuevos y de dónde vinieron, quién debe), lo que se nota y qué hacer. Abajo, «Revisión»: lo que hoy no cuadra en la plata y en los planes. Se calcula en el panel, sin mandar nada afuera.', ayuda:/informe semanal/});
+  ASIS_AYUDA.push({q:'¿Dónde veo el informe semanal?', k:'informe semanal semana resumen lunes como fue la semana revision no cuadra', v:'informe', f:'#inf-box', solo:'adm',
+    p:['Tocá la pestaña «📈 Informe» (al lado de Caja).','Muestra la última semana completa, de lunes a domingo, contra la anterior. Cada lunes cambia sola.','Con ◀ ▶ ves semanas anteriores.','Abajo, «Revisión» lista lo que hoy no cuadra; tocá «Abrir» para arreglarlo.']});
+  ASIS_NOVEDADES.push({id:'sonri-datos', f:'2026-12-11', t:'💬 Preguntale a Sonri por un paciente',
+    x:'En «¿Cómo hago…?» ahora podés escribir «¿cuánto debe Juan Pérez?», «¿quién debe?» o «¿quién no vuelve hace 6 meses?» y te contesto con los datos del panel, con botones para registrar el pago o abrir la ficha.', ayuda:/pregunto a Sonri/});
+  ASIS_AYUDA.push({q:'¿Qué le pregunto a Sonri sobre los pacientes?', k:'pregunto a sonri cuanto debe saldo deuda quien debe no vuelve meses como vamos mes preguntar',
+    v:'midia', f:'#asis-yo',
+    p:['Tocame (abajo a la derecha) y entrá en «❓ ¿Cómo hago…?».','Escribí, por ejemplo: «¿cuánto debe Juan Pérez?», «¿quién debe?» o «¿quién no vuelve hace 6 meses?» (también «…que se hizo limpieza»).','La dueña y recepción también pueden preguntar «¿cómo vamos este mes?».','La respuesta sale de los datos del panel; nada se manda afuera.']});
+})();
+/* ===== fin INFORME SEMANAL Y PREGUNTAS A SONRI ===== */
 </script>
 </body>
 </html>
