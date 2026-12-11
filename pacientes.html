@@ -20413,10 +20413,14 @@ try{
     '#md-trofeo .md-cafes strong{color:#F4D35E;font-weight:800}'+
     '#md-anillos .md-anillo{position:relative}'+
     '.md-anillo.md-robado>div>b{opacity:0;transform:translate(-26px,-12px) rotate(-14deg) scale(.5);transition:opacity .35s,transform .45s}'+
-    '#md-eduladron{position:fixed;z-index:75;pointer-events:none;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}'+
+    '#md-eduladron{position:fixed;z-index:75;pointer-events:none;transform-origin:0 0;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}'+
     '#md-eduladron svg{width:100%;height:auto;display:block}'+
+    '.kpi.md-robado{position:relative}'+
+    '.kpi.md-robado .v{opacity:0;transform:translate(-26px,-12px) rotate(-14deg) scale(.5);transition:opacity .35s,transform .45s}'+
+    '.kpi .md-ladron{left:auto;right:12px;top:6px;width:60px}'+
     '#md-eduladron .md-botin{position:absolute;left:50%;top:80%;transform:translate(-50%,0) scale(.3);opacity:0;white-space:nowrap;background:#F4D35E;color:#1F3D2B;font-weight:900;font-size:14px;padding:3px 9px;border-radius:999px;border:2px solid #8C6A12;transition:transform .25s,opacity .25s}'+
     '#md-eduladron.con .md-botin{opacity:1;transform:translate(-50%,0) scale(1)}'+
+    '#md-eduladron.gr .md-botin{font-size:19px;padding:4px 12px}'+
     '.md-ladron{position:absolute;left:-10px;top:-14px;width:40px;pointer-events:none;z-index:3}'+
     '.md-ladron svg{width:100%;height:auto;display:block;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}'+
     '.md-anim .md-ladron{animation:mdLadron 2s ease-in-out both}'+
@@ -20543,52 +20547,59 @@ try{
      uno de cada 3) el duende se lo lleva y a los 6 segundos lo devuelve. Es solo
      una clase encima del anillo: la plata no se toca, y si el encabezado se
      repinta el número vuelve solo. */
-  function anilloPlata(el){
-    var a=el&&el.closest&&el.closest('#md-anillos .md-anillo'); if(!a)return null;
-    var b=a.querySelector('b'); return b&&/^Bs\b/.test(b.textContent.trim())?a:null}
+  /* dónde se ve lo cobrado: el número del encabezado o la tarjeta «Cobrado»
+     (Mi día, Caja, Panel). Devuelve la caja y el número que se esconde. */
+  function objetivoPlata(el){
+    if(!el||!el.closest)return null;
+    var a=el.closest('#md-anillos .md-anillo');
+    if(a){var b=a.querySelector('b'); return b&&/^Bs\b/.test(b.textContent.trim())?{caja:a,num:b,grande:false}:null}
+    var k=el.closest('.kpi'), kt=k&&k.querySelector('.k'), kv=k&&k.querySelector('.v');
+    if(kt&&kv&&/^Cobrado/i.test(kt.textContent.trim())&&/^Bs\b/.test(kv.textContent.trim()))return {caja:k,num:kv,grande:true};
+    return null}
   function devolverCobrado(){
     Array.prototype.forEach.call(document.querySelectorAll('.md-robado'),function(a){a.classList.remove('md-robado')});
     Array.prototype.forEach.call(document.querySelectorAll('.md-ladron'),function(l){if(l.parentNode)l.parentNode.removeChild(l)})}
   function tocarCobrado(e){
     var es=false; try{es=mdTema()==='navidad'}catch(x){} if(!es)return;
-    var a=anilloPlata(e.target); if(!a||a.classList.contains('md-robado'))return;
+    var o=objetivoPlata(e.target); if(!o||o.caja.classList.contains('md-robado')||document.getElementById('md-eduladron'))return;
     var hoy='', dia='', k=0; try{hoy=hoyISO()}catch(x){}
     try{dia=localStorage.getItem('MD_GRINCH_DIA')||''}catch(x){}
     try{k=+(sessionStorage.getItem('MD_GRINCH_K')||0)+1; sessionStorage.setItem('MD_GRINCH_K',String(k))}catch(x){}
     if(dia===hoy&&k%3!==0)return;
     try{localStorage.setItem('MD_GRINCH_DIA',hoy)}catch(x){}
-    if(animar()){roboGrande(a);return}
+    if(animar()){roboGrande(o);return}
     /* sin animaciones: el duende chiquito encima del número, 6 segundos */
-    a.classList.add('md-robado');
-    var l=document.createElement('span'); l.className='md-ladron'; l.setAttribute('aria-hidden','true'); l.innerHTML=duende(); a.appendChild(l);
+    o.caja.classList.add('md-robado');
+    var l=document.createElement('span'); l.className='md-ladron'; l.setAttribute('aria-hidden','true'); l.innerHTML=duende(); o.caja.appendChild(l);
     toast('😈 ¡Eduardo se robó el cobrado de hoy!'); campanita();
     setTimeout(function(){devolverCobrado(); toast('😅 Era broma: Eduardo devolvió la plata')},6000)}
-  /* con animaciones: el duende del encabezado (el del cartel EDUARDO) salta
+  /* con animaciones: el duende del encabezado (el del cartel EDUARDO) baja
      hasta el número, lo mete en una bolsa, sale corriendo por la derecha y
-     vuelve a dejarlo a los 6 segundos. El número no cambia: solo se esconde mientras «lo lleva». */
-  function roboGrande(a){
+     vuelve a dejarlo a los 6 segundos. El número no cambia: solo se esconde
+     mientras «lo lleva». Si el encabezado no se ve, entra desde la derecha. */
+  function roboGrande(o){
     if(document.getElementById('md-eduladron'))return;
-    var b=a.querySelector('b'), hd=document.querySelector('#md-decor .md-duende');
+    var b=o.num, hd=document.querySelector('#md-decor .md-duende');
     var rg=hd&&hd.getBoundingClientRect(), rb=b.getBoundingClientRect(), W=window.innerWidth||document.documentElement.clientWidth;
-    var w=64, x0, y0;
-    if(rg&&rg.width>0){w=Math.max(48,Math.min(80,rg.width)); x0=rg.left; y0=rg.top}
-    else{x0=W+20; y0=Math.max(4,rb.top-30)}
+    var w=o.grande?100:64, x0, y0, s0=1, desdeArriba=!!(rg&&rg.width>0&&rg.bottom>0);
+    if(desdeArriba){if(!o.grande)w=Math.max(48,Math.min(80,rg.width)); x0=rg.left; y0=rg.top; s0=rg.width/w}
+    else{x0=W+20; y0=Math.max(4,rb.top-w*.62)}
     var dx=Math.round(rb.left+rb.width/2-w/2-x0), dy=Math.round(Math.max(4,rb.top-w*.62)-y0), fuera=Math.round(W+40-x0);
-    var L=document.createElement('div'); L.id='md-eduladron'; L.setAttribute('aria-hidden','true');
+    var L=document.createElement('div'); L.id='md-eduladron'; L.setAttribute('aria-hidden','true'); if(o.grande)L.className='gr';
     L.style.left=x0+'px'; L.style.top=y0+'px'; L.style.width=w+'px';
     L.innerHTML=duende()+'<span class="md-botin">💰 '+esc(b.textContent.trim())+'</span>';
-    document.body.appendChild(L); if(hd)hd.style.visibility='hidden';
-    var t=function(x,y,r){return {transform:'translate('+x+'px,'+y+'px) rotate('+(r||0)+'deg)'}};
+    document.body.appendChild(L); if(hd&&desdeArriba)hd.style.visibility='hidden';
+    var t=function(x,y,r,sc){return {transform:'translate('+x+'px,'+y+'px) rotate('+(r||0)+'deg) scale('+(sc||1)+')'}};
     var mov=function(kf,ms){try{L.animate(kf,{duration:ms,easing:'ease-in-out',fill:'forwards'})}catch(e){}};
     var fin=function(){devolverCobrado(); if(L.parentNode)L.parentNode.removeChild(L); if(hd)hd.style.visibility=''};
     try{
-      mov([t(0,0),t(dx/2,dy-46,-12),t(dx,dy)],650);
-      setTimeout(function(){a.classList.add('md-robado'); L.classList.add('con'); toast('😈 ¡Eduardo se robó el cobrado de hoy!'); campanita();
-        mov([t(dx,dy),t(dx,dy-16,8),t(dx+(fuera-dx)*.45,dy-8,-8),t(fuera,dy,10)],1000)},700);
+      mov([t(0,0,0,s0),t(dx/2,Math.min(dy,0)-46,-12,(s0+1)/2),t(dx,dy)],o.grande?900:650);
+      setTimeout(function(){o.caja.classList.add('md-robado'); L.classList.add('con'); toast('😈 ¡Eduardo se robó el cobrado de hoy!'); campanita();
+        mov([t(dx,dy),t(dx,dy-16,8),t(dx+(fuera-dx)*.45,dy-8,-8),t(fuera,dy,10)],1000)},o.grande?950:700);
       setTimeout(function(){mov([t(fuera,dy),t(dx+(fuera-dx)*.5,dy-10,-6),t(dx,dy)],900)},5050);
       setTimeout(function(){devolverCobrado(); L.classList.remove('con'); toast('😅 Era broma: Eduardo devolvió la plata');
-        mov([t(dx,dy),t(dx/2,dy-40,10),t(0,0)],750)},6000);
-      setTimeout(fin,6800)}
+        mov(desdeArriba?[t(dx,dy),t(dx/2,Math.min(dy,0)-40,10,(s0+1)/2),t(0,0,0,s0)]:[t(dx,dy),t(dx+(fuera-dx)*.5,dy-10,6),t(fuera,dy)],o.grande?950:750)},6000);
+      setTimeout(fin,o.grande?7000:6800)}
     catch(e){fin()}}
   /* cada 10 toques: el duende gigante en toda la pantalla */
   function pantallaTrofeo(n){

@@ -105,6 +105,23 @@ function nuevo() {
   OK('…y vuelve a su lugar en el encabezado', !e.hay && !e.hdOculto, e);
   await tocarPlata(); await P.waitForTimeout(300);
   OK('segundo toque: no pasa nada (es de vez en cuando)', !(await anillo()).robado && !(await ladron()).hay);
+  /* en la tarjeta «Cobrado» de Mi día (donde se ve lo cobrado del día) */
+  await P.evaluate(() => { localStorage.removeItem('MD_GRINCH_DIA'); sessionStorage.removeItem('MD_GRINCH_K'); });
+  const tarjeta = () => P.evaluate(() => { const k = [...document.querySelectorAll('#m-kpis .kpi')].find(x => /^Cobrado/.test((x.querySelector('.k') || {}).textContent || ''));
+    return k ? { v: k.querySelector('.v').textContent, robado: k.classList.contains('md-robado'), op: getComputedStyle(k.querySelector('.v')).opacity } : null; });
+  const t0 = await tarjeta();
+  OK('Mi día tiene la tarjeta «Cobrado»', !!t0, t0);
+  await P.evaluate(() => { const k = [...document.querySelectorAll('#m-kpis .kpi')].find(x => /^Cobrado/.test((x.querySelector('.k') || {}).textContent || '')); k.querySelector('.v').dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+  await P.waitForTimeout(1500);
+  let tk = await tarjeta(); e = await ladron();
+  OK('tocar lo cobrado en Mi día: Eduardo baja, lo mete en la bolsa y se lo lleva', tk.robado && e.hay && e.con && e.bolsa === '💰 ' + t0.v && /Eduardo se robó el cobrado/.test(await toastTxt()), [tk, e]);
+  if (SHOT) await P.screenshot({ path: SHOT + '-robo-tarjeta' + (SPA ? '' : '-cos') + '.png' });
+  OK('…el número de la tarjeta no cambia', tk.v === t0.v, tk.v);
+  await P.waitForTimeout(6200);
+  tk = await tarjeta(); e = await ladron();
+  OK('…y a los 6 s lo devuelve y vuelve a su lugar', !tk.robado && tk.v === t0.v && !e.hay && !e.hdOculto && /devolvió la plata/.test(await toastTxt()), [tk, e]);
+  await tocarPlata(); await P.waitForTimeout(300);
+  OK('después, un toque que no roba (es de vez en cuando)', !(await anillo()).robado && !(await ladron()).hay);
   /* sin animaciones (el celular con «reducir movimiento»): el duende chiquito encima del número */
   await P.evaluate(() => document.body.classList.remove('md-anim'));
   await tocarPlata(); await P.waitForTimeout(300);
