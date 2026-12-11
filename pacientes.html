@@ -8058,7 +8058,11 @@ function renderPanel(){
   /* el nombre del mes se usa en los encabezados de Canales, Equipo y
      Servicios: "julio 2026" no entra en una columna */
   if(pm)pm=pm.replace(/\s+\d{4}$/,'');
-  var MOM=function(a,b,bueno){return mom(a,P?b:null,pm,bueno!==false)};
+  /* el mes en curso contra el anterior COMPLETO: se dice, para no leer una caída que no es (auditoría del 11/12);
+     la comparación justa está en «A esta altura del mes», que en ese caso va primero */
+  var enCurso=$('#p-rango').value==='mes'&&$('#p-mes').value===hoyISO().slice(0,7);
+  var pmK=pm&&enCurso?pm+' completo':pm;
+  var MOM=function(a,b,bueno){return mom(a,P?b:null,pmK,bueno!==false)};
   $('#p-kpis').innerHTML=
     '<div class="kpi acc"><div class="k">Pacientes atendidos</div><div class="v">'+n0(nPac)+'</div><div class="d">'+n0(atendidas)+' atenciones'+(noAsist?' · '+n0(noAsist)+' no vinieron':'')+'</div>'+MOM(nPac,P&&P.pac)+'</div>'+
     '<div class="kpi"><div class="k">Pacientes nuevos</div><div class="v">'+n0(nNue)+'</div><div class="d">'+(nPac?Math.round(nNue/nPac*100):0)+'% del total</div>'+MOM(nNue,P&&P.nue)+'</div>'+
@@ -8673,7 +8677,7 @@ function renderCaja(){
     '<div class="kpi"><div class="k">Sin identificar</div><div class="v" style="font-size:21px;color:'+((faltaCargar.length)?'var(--clay)':(Math.abs(sinIdent)>0.01?'var(--gray)':'var(--ok)'))+'">'+bs(sinIdent)+'</div><div class="d">'+
       (faltaCargar.length
         ? '<b style="color:var(--clay)">'+faltaCargar.length+' por completar</b>'+(delHistorico.length?' · '+delHistorico.length+' del cuaderno':'')
-        : (delHistorico.length? delHistorico.length+' del cuaderno (no se pueden recuperar)' : 'todo conciliado ✅'))+'</div></div>';
+        : (delHistorico.length? delHistorico.length+' del cuaderno (no se pueden recuperar)' : 'todos los cobros con medio de pago identificado ✅'))+'</div></div>';
 
   if(rows.some(function(r){return r._cobroHistorico}))$('#cj-kpis').innerHTML+='<p class="hint">'+esc(AVISO_COBROS_HISTORICOS)+'</p>';
   var antCaja=rows.filter(function(r){return r._anticipo}).reduce(function(a,r){return a+num(r.acuenta)},0);
@@ -12706,8 +12710,9 @@ function imprimirInforme(){
    ===================================================================== */
 function ultimoRespaldo(){return (CFG&&CFG.ultimoRespaldo)||''}
 
-function marcarRespaldo(){
-  CFG.ultimoRespaldo=hoyISO(); saveCfg();
+/* Marca una DESCARGA (no comprueba que la copia quedó guardada afuera): con qué se hizo y cuándo. */
+function marcarRespaldo(tipo){
+  CFG.ultimoRespaldo=hoyISO(); CFG.ultimoRespaldoTipo=tipo||''; saveCfg();
   if($('#resp-estado'))pintarEstadoRespaldo()}
 
 function diasSinRespaldo(){
@@ -12721,17 +12726,17 @@ function avisoRespaldoHtml(){
   if(d!==null&&d<cada)return '';
   return '<div class="resp-aviso">💾 <b>'+(d===null
       ? 'Todavía no se descargó ningún respaldo de las historias clínicas.'
-      : 'Hace '+d+' días que no se descarga el respaldo.')+'</b>'+
+      : 'Hace '+d+' días que no se descarga un respaldo.')+'</b>'+
     '<br><span class="mini">Ajustes → Respaldo de historias clínicas. '+
-    'Guardalo fuera de la computadora del consultorio.</span></div>'}
+    'Guardalo fuera de la computadora del consultorio: el panel solo sabe cuándo se descargó, no si quedó guardado.</span></div>'}
 
 function pintarEstadoRespaldo(){
   var el=$('#resp-estado'); if(!el)return;
   var d=diasSinRespaldo();
   el.innerHTML=d===null
     ? '<span class="pill warn">Nunca se descargó</span>'
-    : '<span class="pill'+(d>=(num(CFG.diasRespaldo)||30)?' warn':' ok')+'">Último: '+
-      fmtF(ultimoRespaldo())+(d===0?' (hoy)':' · hace '+d+' día'+(d===1?'':'s'))+'</span>'}
+    : '<span class="pill'+(d>=(num(CFG.diasRespaldo)||30)?' warn':' ok')+'">Última descarga: '+
+      fmtF(ultimoRespaldo())+(d===0?' (hoy)':' · hace '+d+' día'+(d===1?'':'s'))+(CFG.ultimoRespaldoTipo?' · '+esc(CFG.ultimoRespaldoTipo):'')+'</span>'}
 
 /* ---------------------------------------------------------------------
    1. EXCEL DE HISTORIAS CLÍNICAS
@@ -12824,7 +12829,7 @@ function exportHistorias(){
   hojas.push({name:'Recomendados',rows:pr,congelar:4,widths:[30,26,15,13,17,16,26]});
 
   descargar(buildXlsx(hojas),'Ezequiel_Spadental_historias_clinicas_'+hoy+'.xlsx');
-  marcarRespaldo();
+  marcarRespaldo('Excel de historias clínicas');
   toast('Respaldo descargado · guardalo fuera de esta computadora 💾')}
 
 /* Un índice de pacientes con todo lo suyo junto, para el respaldo. */
@@ -12895,7 +12900,8 @@ function imprimirLote(){
   document.body.classList.add('imprimiendo');
   window.print();
   setTimeout(function(){document.body.classList.remove('imprimiendo')},900);
-  marcarRespaldo()}
+  /* abrir el diálogo de imprimir no es un respaldo (se puede cancelar): no se marca */
+  toast('Si lo guardás como PDF fuera de esta computadora, también sirve de respaldo. El panel no puede comprobarlo.')}
 
 /* ============================ AJUSTES ============================ */
 function renderConfig(){
@@ -13831,7 +13837,7 @@ function bind(){
 
   $('#btn-json').onclick=function(){
     descargar(new Blob([JSON.stringify(respaldoClinica(),null,1)],{type:'application/json'}),
-      'Ezequiel_Spadental_respaldo_'+hoyISO()+'.json'); toast('Respaldo descargado')};
+      'Ezequiel_Spadental_respaldo_'+hoyISO()+'.json'); marcarRespaldo('Copia completa (JSON)'); toast('Respaldo descargado · guardalo fuera de esta computadora 💾')};
   $('#btn-import').onclick=function(){$('#file-json').click()};
   $('#btn-subir').onclick=subirLocal;
   $('#file-json').onchange=function(e){
@@ -15140,7 +15146,8 @@ function mdPanelVisual(){
       '<p class="md-alt-txt">Llevás <b>'+bs(llevo)+'</b> cobrados al día '+hasta+'. '+(antes>0?'El mes pasado, al mismo día, llevaba '+bs(antes)+
         ' <b class="'+(difp>=0?'sube':'baja')+'">('+(difp>=0?'+':'')+difp+'%)</b>.':(totP>0?'El mes pasado, al día '+hasta+', todavía no había cobros.':'El mes pasado no tiene cobros para comparar.'))+'</p>'+
       '<div class="md-barras">'+(prom>0?'<div class="md-prom" style="bottom:'+(18+Math.round(prom/max*150))+'px"><span>promedio diario del mes pasado '+esc(bs(prom))+'</span></div>':'')+barras+'</div></div>'}
-  box.innerHTML='<div class="md-pv">'+dona+top+altura+'</div>'}
+  var enCursoPv=$('#p-rango').value==='mes'&&$('#p-mes').value===hoyISO().slice(0,7);
+  box.innerHTML='<div class="md-pv">'+(enCursoPv?altura+dona+top:dona+top+altura)+'</div>'}
 
 /* ---------- E · la semana con horas ---------- */
 function mdSemanaHoras(){
@@ -17877,7 +17884,7 @@ function mdPcCaja(){
   $('#md-pc-kpis').innerHTML=
     mdPcKpi('egresos','coral',MD_PC_I.sale,'Egresos',bs(egr),n0(egrs.length)+' movimiento'+(egrs.length===1?'':'s')+' · '+esc(bs(egrEf))+' en efectivo')+
     mdPcKpi('deuda','ambar',MD_PC_I.reloj,'Por cobrar',bs(totDeuda),n0(nPac)+' paciente'+(nPac===1?'':'s')+(viejas?' · '+n0(viejas)+(viejas===1?' deuda vieja':' deudas viejas'):' · ninguna de más de 90 días'))+
-    mdPcKpi('sinmetodo','rosa',MD_PC_I.aviso,'Sin forma de pago',n0(falta.length),falta.length?esc(bs(bsFalta))+' sin saber cómo entró':'todo conciliado ✅')+
+    mdPcKpi('sinmetodo','rosa',MD_PC_I.aviso,'Sin forma de pago',n0(falta.length),falta.length?esc(bs(bsFalta))+' sin saber cómo entró':'medio de pago identificado en todos ✅')+
     mdPcKpi('nocuadra','gris',MD_PC_I.aviso,'No cuadran',n0(nc.length),nc.length?[bsNc>0.009?esc(bs(bsNc))+' de más en «por cobrar»':'',bsMas>0.009?esc(bs(bsMas))+' pagado de más':''].filter(Boolean).join(' · '):'todos los saldos cuadran ✅');
   $('#md-pc-chips').innerHTML=[['todo','Todo',null],['deuda','Por cobrar',nPac],['egresos','Egresos',egrs.length],['sinmetodo','Sin forma de pago',falta.length],['nocuadra','No cuadran',nc.length]]
     .map(function(c){return '<button type="button" data-f="'+c[0]+'" onclick="mdPcFiltro(\''+c[0]+'\')">'+c[1]+(c[2]!=null?' <em>'+n0(c[2])+'</em>':'')+'</button>'}).join('');
@@ -19802,14 +19809,14 @@ function mdMcFranja(){
     '<div class="md-mc-n e" data-k="entro" data-v="'+X.cobr+'"><small>Entró</small><b>'+esc(bs(X.cobr))+'</b><em>cobrado · '+cuant(X.nAt,'atención','atenciones')+'</em></div>'+
     '<div class="md-mc-n s" data-k="salio" data-v="'+X.egr+'"><small>Salió</small><b>'+esc(bs(X.egr))+'</b><em>'+cuant(X.egrs.length,'egreso','egresos')+'</em></div>'+
     '<div class="md-mc-n q'+(neg?' neg':'')+'" data-k="queda" data-v="'+X.neto+'"><small>Queda</small><b>'+esc(bs(X.neto))+'</b><em>entró − salió</em></div></div>';
-  /* los chips: por cobrar, sin identificar (o todo conciliado), y los avisos que antes eran texto suelto */
+  /* los chips: por cobrar, sin identificar (o «medio de pago identificado»), y los avisos que antes eran texto suelto */
   var ch=[];
   ch.push('<span class="md-mc-ch '+(X.sal>0?'warn':'ok')+'" data-k="porcobrar" data-v="'+X.sal+'" title="Saldo de las atenciones de '+esc(periodo)+'">⏳ Por cobrar '+esc(bs(X.sal))+'</span>');
   if(X.faltaCargar.length)
     ch.push('<button type="button" class="md-mc-ch bad" data-k="sinident" data-v="'+X.sinIdent+'" onclick="mdMcIrSinForma()" title="Entró plata y no se marcó cómo. Tocá para ver cuáles.">⚠️ Sin identificar '+esc(bs(X.sinIdent))+' · '+n0(X.faltaCargar.length)+' por completar'+(X.delHistorico.length?' · '+n0(X.delHistorico.length)+' del cuaderno':'')+'</button>');
   else if(Math.abs(X.sinIdent)>0.01)
     ch.push('<span class="md-mc-ch gris" data-k="sinident" data-v="'+X.sinIdent+'" title="Atenciones importadas del cuaderno: no anotaba la forma de pago y no se puede recuperar.">Sin identificar '+esc(bs(X.sinIdent))+' · '+n0(X.delHistorico.length)+' del cuaderno</span>');
-  else ch.push('<span class="md-mc-ch ok" data-k="sinident" data-v="'+X.sinIdent+'">✅ Todo conciliado</span>');
+  else ch.push('<span class="md-mc-ch ok" data-k="sinident" data-v="'+X.sinIdent+'">✅ Cobros con medio de pago identificado</span>');
   var exp=[];
   if(X.historico)exp.push(AVISO_COBROS_HISTORICOS);
   if(X.anticipos>0)exp.push('💜 Lo cobrado incluye '+bs(X.anticipos)+' de anticipos (saldo a favor de pacientes). Cuando se usen en una atención no vuelven a entrar a la caja.');

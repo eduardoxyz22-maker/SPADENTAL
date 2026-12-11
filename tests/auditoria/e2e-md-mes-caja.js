@@ -70,7 +70,7 @@ const num = s => +String(s || '').replace(/[^\d-]/g, '') || 0;
     const K = await kpisCaja(), F = await franja();
     const sinK = K['Sin identificar'], conc = num(sinK) === 0;
     const ok = F && F.entro === K['Cobrado'] && F.salio === K['➖ Egresos'] && F.queda === K['Caja neta'] && F.porCobrar === '⏳ Por cobrar ' + K['Por cobrar'] &&
-      (conc ? /Todo conciliado/.test(F.sinIdent) : F.sinIdent.indexOf('Sin identificar ' + sinK) >= 0) &&
+      (conc ? /Cobros con medio de pago identificado/.test(F.sinIdent) : F.sinIdent.indexOf('Sin identificar ' + sinK) >= 0) &&
       Math.abs(F.ley.reduce((a, l) => a + l.v, 0) - num(K['Cobrado'])) < 1 && Math.abs(F.totalDona - num(K['Cobrado'])) < 1 && F.centro.indexOf(K['Cobrado']) >= 0 &&
       bs(F.banco) === K['📱 QR + 🏦 Transf.'] && bs(F.cajon) === K['💵 Efectivo'] && F.visible && F.kpisOcultos;
     OK(txt, ok, ok ? [F.entro, F.salio, F.queda, F.porCobrar, F.sinIdent] : { K, F });
