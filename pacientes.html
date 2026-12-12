@@ -4127,7 +4127,8 @@ function enQuincena(f,ym,q){
 function quincenaLabel(ym,q){
   return (String(q)==='1'?'1ª quincena (1 al 15) de ':'2ª quincena (16 a fin) de ')+mesLabel(ym)}
 function toast(m,err){var t=$('#toast');t.textContent=m;t.className='on'+(err?' err':'');
-  clearTimeout(toast._t);toast._t=setTimeout(function(){t.className=''},2600)}
+  /* un aviso largo (p. ej. qué partes de un pago confirmó la hoja) queda más tiempo a la vista */
+  clearTimeout(toast._t);toast._t=setTimeout(function(){t.className=''},Math.max(2600,Math.min(10000,String(m||'').length*60)))}
 function telWa(c){var d=String(c||'').replace(/\D/g,'');if(!d)return '';
   if(d.length===8)d='591'+d; if(d.length===9&&d[0]==='0')d='591'+d.slice(1); return d}
 
@@ -4279,7 +4280,19 @@ var AVISO_MEM=false;
 function avisoMemoriaLlena(){
   if(AVISO_MEM)return; AVISO_MEM=true;
   try{toast('⚠️ Este aparato no pudo guardar su copia (memoria del navegador llena o modo privado). No cierres esta pestaña hasta ver «Conectado»: lo que falta subir está solo acá.',1)}catch(e){}}
-function saveLocal(){try{localStorage.setItem(K_DATA,JSON.stringify(DATA)); return true}catch(e){toast('No se pudo guardar en este dispositivo',1); return false}}
+var LOCAL_OK=true;
+function saveLocal(){try{localStorage.setItem(K_DATA,JSON.stringify(DATA)); LOCAL_OK=true; return true}catch(e){LOCAL_OK=false; toast('No se pudo guardar en este dispositivo',1); return false}}
+/* ¿este aparato puede guardar de verdad (sobrevive a recargar)? Se prueba con los datos de siempre, sin avisos */
+function aparatoGuarda(){try{localStorage.setItem(K_DATA,JSON.stringify(DATA)); LOCAL_OK=true}catch(e){LOCAL_OK=false}
+  if(LOCAL_OK&&PEND_MEM!==null){try{localStorage.setItem(K_PEND,JSON.stringify(PEND_MEM)); PEND_MEM=null}catch(e){}}
+  return LOCAL_OK&&colaDurable()}
+/* Qué pasó con un pago enviado (auditoría Astra 12/12): «ok» lo confirmó la hoja; «aparato» quedó en la cola de este
+   aparato y se sube solo; «memoria» quedó solo en esta pestaña (sin conexión y sin espacio: se pierde al recargar);
+   «no» el servidor lo rechazó y ya no está en la cola. Un {ok:false} NO es «guardado». */
+function estadoEnvio(res,id){
+  if(res&&res.ok)return 'ok';
+  if(hayPendiente(id))return LOCAL_OK&&colaDurable()?'aparato':'memoria';
+  return 'no'}
 
 /* ---------- backend opcional (Google Sheets) ---------- */
 /* ---------- sesión con el servidor ----------
@@ -4974,6 +4987,7 @@ function mandarYa(k){
     return null}).catch(function(){return null})}
 
 function confirmado(k,item,enviado,r){
+  setTimeout(function(){try{waCitaTick()}catch(e){}},0);
   var q=pend(), i=-1;
   for(var j=0;j<q.length;j++)if(claveCola(q[j].action,q[j].rec)===k){i=j;break}
   var resto=i>=0&&(q[i].action!==item.action||JSON.stringify(q[i].rec)!==enviado);
@@ -6426,22 +6440,37 @@ function guardarCita(){
   var sacar=function(){DATA=DATA.filter(function(x){return x.id!==rec.id}); setPend(pend().filter(function(x){return !(x.rec&&x.rec.id===rec.id)})); saveLocal(); if(window.banner)banner()};
   var listo=function(){
     if(rec.nac){var fi=pacDe(rec.paciente); if(!fi.nac){fi.nac=rec.nac; savePac(fi)}}
-    clearCita(); fillDatalists(); updateNavRem(); mostrarWaCita(rec)};
+    clearCita(); fillDatalists(); updateNavRem()};
+  /* el WhatsApp de confirmación recién cuando la hoja confirmó la cita (auditoría Astra 12/12): antes se podía
+     confirmarle al paciente una cita que todavía no estaba en el servidor */
   if(!durable&&!CONNECTED){sacar(); toast('No se agendó: este aparato no pudo guardar la cita y no hay conexión. Los datos siguen en el formulario: probá de nuevo.',1); return}
-  if(durable){listo(); if(!CONNECTED)toast('Cita guardada en este aparato · pendiente de subir (sin conexión)',1)}
+  if(durable){listo(); if(!CONNECTED){CITA_WA[rec.id]=1; toast('Cita guardada en este aparato · pendiente de subir (sin conexión). El WhatsApp de confirmación aparece cuando suba.',1)}}
   else{CITA_GUARDANDO=true; toast('Agendando… este aparato no pudo guardar su copia: no cierres la pestaña')}
   envio.then(function(res){
     CITA_GUARDANDO=false;
     if(res&&res.ok){
       if(res.registro&&res.registro.nroDia&&res.registro.nroDia!==rec.nroDia){rec.nroDia=res.registro.nroDia; saveLocal()}
       if(!durable)listo();
+      waCitaCuandoSuba(rec.id);
       toast('Cita agendada para el '+fmtF(fecha))}
-    else if(durable){if(CONNECTED)toast('Cita guardada en este aparato · pendiente de subir: se reintenta sola',1)}
+    else if(durable){CITA_WA[rec.id]=1; if(CONNECTED)toast('Cita guardada en este aparato · pendiente de subir: se reintenta sola. El WhatsApp de confirmación aparece cuando suba.',1)}
     else{sacar(); toast('No se pudo agendar la cita: los datos siguen en el formulario, tocá «Agendar» de nuevo.',1)}
   },function(){CITA_GUARDANDO=false; if(!durable){sacar(); toast('No se pudo agendar la cita: los datos siguen en el formulario, tocá «Agendar» de nuevo.',1)}})}
 var CITA_GUARDANDO=false;
+/* el WhatsApp de confirmación de una cita: recién cuando la hoja la confirmó, y sin pisar otra ventana abierta
+   (si hay una, aparece al cerrarla). Lo que subió más tarde desde la cola también lo muestra. */
+var CITA_WA={};
+function waCitaCuandoSuba(id){CITA_WA[id]=1; waCitaTick()}
+function waCitaTick(){
+  var ov=$('#ov'); if(ov&&ov.classList.contains('on'))return;
+  var ids=Object.keys(CITA_WA);
+  for(var i=0;i<ids.length;i++){var r=DATA.filter(function(x){return x.id===ids[i]})[0];
+    if(!r||r.estado!=='Agendada'){delete CITA_WA[ids[i]]; continue}
+    if(hayPendiente(r.id))continue;
+    delete CITA_WA[ids[i]]; mostrarWaCita(r); return}}
 
 function mostrarWaCita(r){
+  if(!r||hayPendiente(r.id)){if(r)CITA_WA[r.id]=1; toast('La cita todavía no subió a la hoja: el WhatsApp de confirmación aparece cuando suba.',1);return}
   var t='Hola '+(r.paciente||'').split(' ')[0]+'! 👋 Le confirmamos su cita en *'+clinica()+'*.\n\n'+
     '📅 '+fmtF(r.fecha)+(r.hora?' a las '+r.hora:'')+'\n'+
     (r.proxMotivo?'🦷 '+r.proxMotivo+'\n':'')+
@@ -9458,7 +9487,7 @@ function openModal(html){
   $('#ov').classList.add('on');
   $('#modal').scrollTop=0;
   ponerOjos($('#modal'))}
-function closeModal(){$('#ov').classList.remove('on')}
+function closeModal(){$('#ov').classList.remove('on'); setTimeout(function(){try{waCitaTick()}catch(e){}},350)}
 
 function mrow(k,v){return '<div class="mrow"><span class="mk">'+k+'</span><b>'+v+'</b></div>'}
 
@@ -9551,6 +9580,7 @@ function guardarPago(id){
   if(!fechaPagoValida(fecha)||fecha>hoyPago()||fecha<r0.fecha){toast('La fecha debe ser válida, desde la atención hasta hoy (Bolivia).',1);return}
   if(met===SALDO_FAVOR&&fecha!==hoyPago()){toast('El saldo a favor se aplica hoy. El ingreso conserva la fecha del anticipo original.',1);return}
   if(m>num(r0.saldo)+0.001){toast('El pago supera el saldo pendiente',1);return}
+  if(!CONNECTED&&!aparatoGuarda()){toast('No se registró el pago: no hay conexión y este aparato no puede guardarlo (sin espacio). Probá cuando vuelva internet.',1);return}
   if(fecha<hoyPago()&&!confirm('Este pago entrará a la caja del '+fmtF(fecha)+', no a la de hoy. La atención seguirá fechada el '+fmtF(r0.fecha)+'. ¿Confirmás que se cobró ese día?'))return;
   PAGO_EN_CURSO=true;
   var pago={id:uid(),fecha:fecha,registradoEn:new Date().toISOString()};
@@ -9591,8 +9621,10 @@ function aplicarPago(r,m,met,pago){
   closeModal(); refreshAll();
   return envio.then(function(res){
     if(PAGO_LOTE)return res;   // registrar pago del saldo del paciente: avisa una sola vez, al final
-    if(res&&res.ok)toast('Pago registrado · saldo '+bs((res.registro||r).saldo));
-    else if(!res)toast('Pago guardado en este aparato, pendiente de confirmar en la hoja. No lo cargues de nuevo.',1);
+    var est=estadoEnvio(res,r.id);
+    if(est==='ok')toast('Pago registrado · saldo '+bs((res.registro||r).saldo));
+    else if(est==='aparato'&&!(res&&res.error==='sin_permiso'))toast('Pago guardado en este aparato, pendiente de confirmar en la hoja: se sube solo. No lo cargues de nuevo.',1);
+    else if(est==='memoria')toast('⚠ El pago quedó SOLO en esta pestaña: este aparato no tiene espacio'+(CONNECTED?' y la hoja todavía no lo confirmó':' y no hay conexión')+'. No la cierres ni recargues: se sube solo.',1);
     return res;
   })}
 
@@ -9663,6 +9695,7 @@ function guardarSaldoPaciente(nombre){
   var R=repartoSaldo(ds,m,fecha);
   if(R.sobra>0.009){toast('El pago supera lo que debe'+(ds.some(function(r){return r.fecha>fecha})?' hasta esa fecha':'')+' ('+bs(m-R.sobra)+').',1);return}
   if(CONNECTED&&R.partes.some(function(x){return hayPendiente(x.r.id)})){toast('Una de esas visitas tiene cambios pendientes. Esperá a que termine de sincronizar antes de registrar el pago.',1);return}
+  if(!CONNECTED&&!aparatoGuarda()){toast('No se registró el pago: no hay conexión y este aparato no puede guardarlo (sin espacio). Probá cuando vuelva internet.',1);return}
   if(fecha<hoyPago()&&!confirm('Este pago entrará a la caja del '+fmtF(fecha)+', no a la de hoy. Las visitas siguen con su fecha. ¿Confirmás que se cobró ese día?'))return;
   /* con la caja de ese día ya cerrada: un solo motivo para todo el reparto, mostrándolo entero.
      Si se cancela, no se guarda ninguna parte (antes pedía uno por visita y quedaba a medias). */
@@ -9685,15 +9718,26 @@ function guardarSaldoPaciente(nombre){
     PAGO_LOTE=true;
     R2.partes.forEach(function(x){var r=DATA.filter(function(y){return y.id===x.r.id})[0]; if(!r)return;
       var e=aplicarPago(r,x.m,met,{id:uid(),fecha:fecha,registradoEn:new Date().toISOString()});
-      if(e){envios.push(e); hechas++; cobrado=Math.round((cobrado+x.m)*100)/100}});
-    var queda=deudasDe(nombre).reduce(function(a,r){return a+num(r.saldo)},0);
-    toast('Pago de '+bs(cobrado)+' repartido en '+hechas+' visita'+(hechas===1?'':'s')+' · queda debiendo '+bs(queda)+
-      (R2.sobra>0.009?' · '+bs(R2.sobra)+' no se cobraron: ya debía menos (otro equipo cobró antes)':''),R2.sobra>0.009?1:0);
+      if(e){envios.push(e.then(function(res){return {res:res,id:x.r.id,m:x.m}})); hechas++; cobrado=Math.round((cobrado+x.m)*100)/100}});
+    var sobraTxt=R2.sobra>0.009?' · '+bs(R2.sobra)+' no se cobraron: ya debía menos (otro equipo cobró antes)':'';
+    if(hechas)toast('Registrando el pago de '+bs(cobrado)+' en '+hechas+' visita'+(hechas===1?'':'s')+'…'+sobraTxt,R2.sobra>0.009?1:0);
     try{verPaciente(nombre)}catch(e){}
     return Promise.all(envios).then(function(rs){
-      /* si la hoja confirmó solo una parte: qué quedó guardado y qué espera (se reintenta solo, con el mismo pago: no se duplica) */
-      var falta=rs.filter(function(x){return !x}).length;
-      if(falta)toast((rs.length-falta)+' de '+rs.length+' partes del pago ya están en la hoja; '+falta+' quedan guardadas en este aparato y se suben solas. No lo cargues de nuevo.',1)});
+      /* lo que dice el aviso es lo que confirmó la hoja, parte por parte (auditoría Astra 12/12: un {ok:false} se contaba
+         como guardado). Lo que espera se reintenta solo, con el mismo pago: no se duplica. */
+      var c={ok:[],aparato:[],memoria:[],no:[]};
+      rs.forEach(function(x){c[estadoEnvio(x.res,x.id)].push(x)});
+      var suma=function(l){return bs(l.reduce(function(a,x){return a+x.m},0))}, n=rs.length;
+      var queda=deudasDe(nombre).reduce(function(a,r){return a+num(r.saldo)},0);
+      if(!n)return;   // no se aplicó ninguna parte: ya lo avisó aplicarPago
+      if(c.ok.length===n){toast('Pago de '+bs(cobrado)+' repartido en '+n+' visita'+(n===1?'':'s')+' · queda debiendo '+bs(queda)+' ✅'+sobraTxt,R2.sobra>0.009?1:0); return}
+      var t=[];
+      t.push(c.ok.length+' de '+n+' partes confirmadas en la hoja'+(c.ok.length?' ('+suma(c.ok)+')':''));
+      if(c.aparato.length)t.push(c.aparato.length+' guardada'+(c.aparato.length===1?'':'s')+' en este aparato, pendiente'+(c.aparato.length===1?'':'s')+' de subir ('+suma(c.aparato)+'): se suben solas, no lo cargues de nuevo');
+      if(c.memoria.length)t.push('⚠ '+c.memoria.length+' SOLO en esta pestaña ('+suma(c.memoria)+'): este aparato no tiene espacio; no la cierres ni recargues hasta que suban solas');
+      if(c.no.length)t.push(c.no.length+' NO se guardó'+(c.no.length===1?'':'aron')+' ('+suma(c.no)+'): revisá la ficha y volvé a registrar solo eso');
+      toast(t.join(' · '),1);
+      try{verPaciente(nombre)}catch(e){}});
   }).catch(function(){toast('No se pudo verificar el pago. Revisá la conexión y los pendientes antes de reintentar.',1)})
     .then(function(){PAGO_EN_CURSO=false; PAGO_LOTE=false; PAGO_LOTE_MOTIVO=null});
 }

@@ -18,10 +18,12 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   const ctx = await b.newContext({ viewport: { width: 1366, height: 900 } });
   const P = await ctx.newPage();
   const red = [], errs = [];
-  let demora = 0;
+  let demora = 0, falla = false;
   P.on('pageerror', e => errs.push(e.message)); P.on('dialog', d => d.accept());
   await P.route('**/*', async r => { const u = r.request().url(); if (/^(file|data|blob):/.test(u)) return r.continue();
     if (/script\.google(usercontent)?\.com/.test(u)) { if (demora) await new Promise(z => setTimeout(z, demora));
+      const body = JSON.parse(r.request().postData() || '{}');
+      if (falla && body.action === 'save') return r.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'servidor_ocupado' }) });
       return r.fulfill({ contentType: 'application/json', body: JSON.stringify(s.handle(JSON.parse(r.request().postData() || '{}'), { panel: true })) }); }
     if (!/fonts\.g/.test(u)) red.push(u); return r.abort(); });
   await P.clock.install({ time: new Date('2026-12-11T15:00:00Z') });
@@ -63,6 +65,8 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   await llenar('Paciente Ficticia Dos'); await P.evaluate(() => guardarCita()); await P.waitForTimeout(300);
   OK('con lugar, sin conexión: «pendiente de subir», no «agendada»', /pendiente de subir/.test(await ultimo()) && await P.evaluate(() => !__toasts.some(m => /Cita agendada/.test(m))), await ultimo());
   OK('…queda en la cola de este aparato', await P.evaluate(() => pend().some(x => x.rec && x.rec.paciente === 'Paciente Ficticia Dos')));
+  OK('…y NO prepara el WhatsApp de confirmación (la cita todavía no está en la hoja)', await P.evaluate(() => __mostrarWa) === 1, await P.evaluate(() => __mostrarWa));
+  OK('…el aviso dice que el WhatsApp se prepara cuando suba', /WhatsApp de confirmación aparece cuando suba/.test(await ultimo()), await ultimo());
   OK('…guardada en el aparato (no solo en memoria): sobrevive a recargar', await P.evaluate(() => { try { return PEND_MEM === null && JSON.parse(localStorage.getItem(K_PEND) || '[]').some(x => x.rec && x.rec.paciente === 'Paciente Ficticia Dos'); } catch (e) { return false; } }));
   await P.reload(); await P.waitForTimeout(1500);
 
@@ -73,6 +77,33 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('al volver la conexión, la pendiente se sube sola', enServidor('Paciente Ficticia Dos') === 1);
   await llenar('Paciente Ficticia Tres'); await P.evaluate(() => guardarCita()); await P.waitForTimeout(1200);
   OK('normal: «Cita agendada» y una sola cita en el servidor', /Cita agendada/.test(await ultimo()) && enServidor('Paciente Ficticia Tres') === 1, await ultimo());
+  OK('normal: el WhatsApp de confirmación aparece (con la cita ya en la hoja)', await P.evaluate(() => /Cita agendada ✅/.test(($('#modal')||{}).innerText||'') && /Le confirmamos su cita/.test(($('#modal')||{}).innerText||'')));
+  await P.evaluate(() => closeModal());
+
+  /* 5. el servidor tarda: el formulario se limpia (quedó en el aparato) pero el WhatsApp espera la confirmación */
+  await P.evaluate(() => { window.__mostrarWa = 0; const _mw = mostrarWaCita; mostrarWaCita = function (r) { __mostrarWa++; return _mw.apply(this, arguments); }; });
+  demora = 900; await llenar('Paciente Ficticia Cuatro'); await P.evaluate(() => guardarCita()); await P.waitForTimeout(250);
+  OK('servidor lento: mientras no confirma, no hay WhatsApp de confirmación', await P.evaluate(() => __mostrarWa) === 0 && await P.evaluate(() => !($('#ov').classList.contains('on') && (($('#modal')||{}).innerText||'').includes('Le confirmamos'))), await P.evaluate(() => [__mostrarWa, (($('#modal')||{}).innerText||'').slice(0,80), $('#ov') && $('#ov').className]));
+  await P.waitForTimeout(1600);
+  OK('…cuando confirma, aparece el WhatsApp', await P.evaluate(() => __mostrarWa) === 1 && await P.evaluate(() => $('#ov').classList.contains('on') && (($('#modal')||{}).innerText||'').includes('Paciente Ficticia Cuatro') && (($('#modal')||{}).innerText||'').includes('Le confirmamos su cita')) && enServidor('Paciente Ficticia Cuatro') === 1);
+  await P.evaluate(() => closeModal()); demora = 0;
+
+  /* 6. el servidor contesta {ok:false}: queda pendiente en el aparato y no se le confirma nada al paciente */
+  falla = true; await P.evaluate(() => { __toasts.length = 0; });
+  await llenar('Paciente Ficticia Cinco'); await P.evaluate(() => guardarCita()); await P.waitForTimeout(900);
+  OK('servidor con error: no hay WhatsApp de confirmación y dice «pendiente de subir»', await P.evaluate(() => __mostrarWa) === 1 && /pendiente de subir/.test(await ultimo()) && enServidor('Paciente Ficticia Cinco') === 0, [await ultimo(), await P.evaluate(() => __mostrarWa)]);
+  OK('…aunque alguien llame al WhatsApp a mano, no lo arma mientras no subió', await P.evaluate(() => { const r = DATA.find(x => x.paciente === 'Paciente Ficticia Cinco'); closeModal(); mostrarWaCita(r); return !(($('#ov')&&$('#ov').classList.contains('on'))&&(($('#modal')||{}).innerText||'').includes('Le confirmamos')); }), await P.evaluate(() => [hayPendiente((DATA.find(x => x.paciente === 'Paciente Ficticia Cinco')||{}).id), (($('#modal')||{}).innerText||'').slice(0,80)]));
+  falla = false;
+  /* 7. la que quedó pendiente sube después (desde la cola): ahí sí aparece su WhatsApp */
+  await P.evaluate(() => flushQueue()); await P.waitForTimeout(1500);
+  OK('al subir después, aparece el WhatsApp de esa cita', enServidor('Paciente Ficticia Cinco') === 1 && await P.evaluate(() => $('#ov').classList.contains('on') && (($('#modal')||{}).innerText||'').includes('Paciente Ficticia Cinco')), await P.evaluate(() => (($('#modal')||{}).innerText||'').slice(0, 80)));
+  await P.evaluate(() => closeModal());
+  /* 8. si hay otra ventana abierta cuando la hoja confirma, no la pisa: el WhatsApp aparece al cerrarla */
+  demora = 800; await llenar('Paciente Ficticia Seis'); await P.evaluate(() => { guardarCita(); openModal('<h3>Registrar pago</h3><input id="x-otra">'); }); await P.waitForTimeout(1500);
+  OK('con otra ventana abierta, no la pisa', await P.evaluate(() => /Registrar pago/.test(($('#modal')||{}).innerText||'') && $('#ov').classList.contains('on')) && enServidor('Paciente Ficticia Seis') === 1);
+  await P.evaluate(() => closeModal()); await P.waitForTimeout(700);
+  OK('…y al cerrarla aparece el WhatsApp de la cita', await P.evaluate(() => $('#ov').classList.contains('on') && (($('#modal')||{}).innerText||'').includes('Paciente Ficticia Seis')));
+  await P.evaluate(() => closeModal()); demora = 0;
 
   OK('sin errores de página', !errs.length, errs);
   OK('sin pedidos a la red real', !red.length, red);
