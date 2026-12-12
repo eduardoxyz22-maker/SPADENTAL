@@ -105,6 +105,27 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('…y al cerrarla aparece el WhatsApp de la cita', await P.evaluate(() => $('#ov').classList.contains('on') && (($('#modal')||{}).innerText||'').includes('Paciente Ficticia Seis')));
   await P.evaluate(() => closeModal()); demora = 0;
 
+  /* 9. «Próxima cita» al guardar una atención: el resumen no le confirma la cita al paciente mientras sube;
+        al cerrarlo, cuando la cita ya está en la hoja, aparece su WhatsApp de confirmación */
+  demora = 700;
+  await P.click('nav button[data-v="atencion"]'); await P.evaluate(() => clearForm());
+  if (!(await P.$eval('#f-prof', e => e.readOnly))) await P.fill('#f-prof', 'Dra. Mirna');
+  await P.fill('#f-paciente', 'Paciente Ficticia Siete'); await P.fill('#f-cel', '70011122');
+  await P.evaluate(() => { var i = document.querySelector('#seg-canal input'); i.checked = true; i.dispatchEvent(new Event('change', { bubbles: true }));
+    SRV = [{ nom: 'Consulta ficticia', det: '', cant: 1, precio: 100, lab: '', piezas: [] }]; renderSrv(); });
+  await P.dispatchEvent('#srv-list .s-precio', 'input');
+  await P.fill('#f-acuenta', '100'); await P.dispatchEvent('#f-acuenta', 'input'); await P.evaluate(() => { setRadio('metodo', 'Efectivo'); recalcSaldo() });
+  await P.fill('#f-prox', '2026-12-20'); await P.fill('#f-prox-hora', '09:30');
+  await P.click('#btn-save'); await P.waitForTimeout(300);
+  const recibo = await P.evaluate(() => (($('#modal')||{}).innerText||''));
+  OK('9 el resumen de la atención no dice «Próxima cita» mientras la cita sube', /Atención guardada|Guardado/.test(recibo) && !/Próxima cita: /.test(recibo) && /está subiendo a la hoja/.test(recibo), recibo.slice(0, 200));
+  await P.waitForTimeout(1800);
+  OK('9 …la cita ya está en la hoja', s.ctx.doList({ rol: 'admin', prof: '' }).registros.some(r => r.paciente === 'Paciente Ficticia Siete' && r.estado === 'Agendada' && r.fecha === '2026-12-20'));
+  await P.evaluate(() => closeModal()); await P.waitForTimeout(700);
+  const conf = await P.evaluate(() => $('#ov').classList.contains('on') ? (($('#modal')||{}).innerText||'') : '');
+  OK('9 al cerrar el resumen aparece el WhatsApp que confirma la cita del 20/12', /Le confirmamos su cita/.test(conf) && /20\/12\/2026/.test(conf) && /Paciente Ficticia Siete/.test(conf), conf.slice(0, 120));
+  await P.evaluate(() => closeModal()); demora = 0;
+
   OK('sin errores de página', !errs.length, errs);
   OK('sin pedidos a la red real', !red.length, red);
   await b.close();

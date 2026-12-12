@@ -10113,8 +10113,13 @@ function showWhatsappModal(r,cita,fav,alPlan,planIdPaq,sinRegistrar){
     if(reservado>0.009)t+='💜 Reservado para su plan: '+bs(reservado)+'\n';
     if(fav>0&&!r.planId)t+='💜 Le queda a favor: '+bs(Math.max(0,quedaFav))+'\n';
     else if((fav>0||alPlan>0)&&quedaFav>0.009)t+='💜 Saldo a favor libre: '+bs(quedaFav)+'\n'}
-  if(r.prox)t+='\n📌 Próxima cita: *'+fmtF(r.prox)+'*'+(r.proxHora?' a las '+r.proxHora:'')+(r.proxMotivo?' ('+r.proxMotivo+')':'')+'\n';
-  var aviso=cita?'<p class="mini" style="margin-top:6px">📅 Se agendó sola la cita del <b>'+fmtF(cita.fecha)+'</b>. Cuando llegue el día, marcá en <b>Recordatorios</b> si vino o no.</p>':'';
+  /* la próxima cita va en el mensaje recién cuando está en la hoja (auditoría Astra 12/12): si todavía está subiendo,
+     no se le confirma al paciente; cuando suba aparece su propio WhatsApp de confirmación (waCitaCuandoSuba) */
+  var citaSube=!!(cita&&cita.estado==='Agendada'&&hayPendiente(cita.id));
+  if(r.prox&&!citaSube)t+='\n📌 Próxima cita: *'+fmtF(r.prox)+'*'+(r.proxHora?' a las '+r.proxHora:'')+(r.proxMotivo?' ('+r.proxMotivo+')':'')+'\n';
+  if(citaSube)CITA_WA[cita.id]=1;
+  var aviso=citaSube?'<p class="mini" style="margin-top:6px">📅 La próxima cita del <b>'+fmtF(cita.fecha)+'</b> está subiendo a la hoja: cuando suba aparece su WhatsApp de confirmación (por eso todavía no va en este resumen). Cuando llegue el día, marcá en <b>Recordatorios</b> si vino o no.</p>'
+    :(cita?'<p class="mini" style="margin-top:6px">📅 Se agendó sola la cita del <b>'+fmtF(cita.fecha)+'</b>. Cuando llegue el día, marcá en <b>Recordatorios</b> si vino o no.</p>':'');
   t+='\nCualquier consulta estamos a la orden 🦷';
   var ind=txtIndicaciones(r);
   openModal('<h3>Atención guardada ✅</h3><p class="mini">Podés enviarle el resumen al paciente.</p>'+aviso+
