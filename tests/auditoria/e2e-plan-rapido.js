@@ -71,7 +71,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('4 «Ver todas las etapas» muestra las 22', await P.evaluate(() => document.querySelectorAll('#modal .pl-fila:not(.pl-oculta)').length) === 22);
 
   /* 5 · Veronica: corregir el plan roto, sin perder el anticipo */
-  await P.evaluate(n => editarPlan(n, 'plvero1'), V); await P.waitForTimeout(400);
+  await P.evaluate(n => editarPlan(n, 'plvero1'), V); await P.waitForTimeout(1500);
   OK('5 «Editar» un plan sin sesiones hechas abre «Corregir plan» y dice que lo pagado sigue a cuenta', await P.evaluate(() => /Corregir plan/.test($('#modal').innerText) && /Lo que ya pagó \(Bs 1\.500\) sigue a cuenta/.test($('#modal').innerText)));
   await val('#pr-nses', 18); await val('#pr-pses', 305); await val('#pr-ncu', 0);
   OK('5 18 × Bs 305: el total sale solo (5.490)', await P.evaluate(() => $('#pr-tot').value) === '5490');
@@ -99,11 +99,11 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('7 «Editar plan» en un plan bien armado abre el editor de siempre, con sus 22 etapas', await P.evaluate(() => !!$('#pl-nom') && !$('#pr-nom') && PL_ETAPAS.length === 22));
   await P.evaluate(() => closeModal());
   /* 8 · un plan roto avisa en su ventana y ofrece corregirlo */
-  s.handle({ action: 'pac', registro: { nombre: 'Paciente Ficticia Rota', med: {}, planes: [{ id: 'plrota', nombre: 'Ortodoncia', fecha: '2026-12-14', estado: 'activo', total: 0, prof: 'Dra. Externa', sesiones: [{ n: 1, desc: '18 1', precio: 0 }, { n: 2, desc: '18 2', precio: 0 }], cuotas: [] }] } });
+  s.handle({ action: 'pac', registro: { nombre: 'Paciente Ficticia Rota', med: {}, planes: [{ id: 'plrota', nombre: 'Ortodoncia', fecha: '2026-12-14', estado: 'activo', total: 0, prof: 'Dra. Externa', sesiones: Array.from({ length: 12 }, (x, i) => ({ n: i + 1, desc: '18 ' + (i + 1), precio: 0 })), cuotas: [] }] } });
   await P.evaluate(() => pullServer()); await P.waitForTimeout(800);
   await P.evaluate(() => verPlan('Paciente Ficticia Rota', 'plrota')); await P.waitForTimeout(400);
-  OK('8 el plan roto muestra «Este plan parece mal cargado (sin precio)» con «🛠 Corregir el plan»', await P.evaluate(() => /Este plan parece mal cargado/.test(($('#md-pl-roto') || {}).textContent || '') && /sin precio/.test($('#md-pl-roto').textContent) && !!$('#md-pl-roto button')));
-  await P.evaluate(() => $('#md-pl-roto button').click()); await P.waitForTimeout(400);
+  OK('8 el plan roto muestra «Este plan parece mal cargado (sin precio)» con «🛠 Corregir el plan»', await P.evaluate(() => /Este plan parece mal cargado/.test(($('#md-pl-roto') || {}).textContent || '') && /sin precio y 12 etapas en Bs 0/.test($('#md-pl-roto').textContent) && !!$('#md-pl-roto button')));
+  await P.evaluate(() => $('#md-pl-roto button').click()); await P.waitForTimeout(1500);
   OK('8 «Corregir» abre el formulario corto y conserva la doctora aunque no esté en Ajustes', await P.evaluate(() => /Corregir plan/.test($('#modal').innerText) && $('#pr-prof').value === 'Dra. Externa'));
   /* 9 · frenos nuevos del formulario corto */
   await P.evaluate(() => { closeModal(); nuevoPlan('Paciente Ficticia Orto'); }); await P.waitForTimeout(300);
@@ -124,6 +124,35 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   const nAntes = (planSrv(A) || []).length;
   await P.evaluate(() => { closeModal(); guardarPlanRapido(); }); await P.waitForTimeout(400);
   OK('10 tocar «Crear plan» otra vez no crea un plan repetido', (planSrv(A) || []).length === nAntes, [(planSrv(A) || []).length, nAntes]);
+
+  /* 11 · revisión de Opus: un plan con etapas que son números de pieza NO está mal cargado */
+  s.handle({ action: 'pac', registro: { nombre: 'Paciente Ficticia Muelas', med: {}, planes: [{ id: 'plmuelas', nombre: 'Terceros molares', fecha: '2026-11-01', estado: 'activo', total: 1200, prof: 'Dra. Mirna',
+    sesiones: [{ n: 1, desc: '18', precio: 300 }, { n: 2, desc: '28', precio: 300 }, { n: 3, desc: '38', precio: 300, aparte: true }, { n: 4, desc: '48', precio: 300 }], cuotas: [{ n: 1, fecha: '2026-11-15', monto: 600 }, { n: 2, fecha: '2026-12-15', monto: 600 }] }] } });
+  await P.evaluate(() => pullServer()); await P.waitForTimeout(800);
+  OK('11 «18 / 28 / 38 / 48» no cuenta como plan roto (sin aviso)', await P.evaluate(() => { const p = planesDe('Paciente Ficticia Muelas')[0]; closeModal(); verPlan('Paciente Ficticia Muelas', p.id); return !planRoto(p) && !$('#md-pl-roto'); }));
+  await P.evaluate(() => editarPlan('Paciente Ficticia Muelas', 'plmuelas')); await P.waitForTimeout(600);
+  OK('11 «Editar» abre el editor de siempre con sus 4 etapas y el «aparte»', await P.evaluate(() => !!$('#pl-nom') && PL_ETAPAS.length === 4 && PL_ETAPAS[2].aparte === true));
+  await P.evaluate(() => closeModal());
+  /* 12 · desde una atención con consulta: la consulta no cuenta como pago del plan, y el cobro avisa lo ya pagado */
+  await P.click('nav button[data-v="atencion"]'); await P.evaluate(() => clearForm());
+  if (!(await P.$eval('#f-prof', e => e.readOnly))) await P.fill('#f-prof', 'Dra. Mirna');
+  await P.fill('#f-paciente', 'Paciente Ficticia Consulta'); await P.fill('#f-cel', '70011999');
+  await P.evaluate(() => { var i = document.querySelector('#seg-canal input'); i.checked = true; i.dispatchEvent(new Event('change', { bubbles: true }));
+    SRV = [{ nom: 'Consulta / Valoración', det: '', cant: 1, precio: 100, lab: '', piezas: [] }]; renderSrv(); });
+  await P.dispatchEvent('#srv-list .s-precio', 'input');
+  await P.evaluate(() => abrirPlanes('Paciente Ficticia Consulta')); await P.waitForTimeout(300);
+  await P.evaluate(() => nuevoPlan('Paciente Ficticia Consulta')); await P.waitForTimeout(300);
+  await val('#pr-tot', 8740); await val('#pr-ini', 1500); await val('#pr-ncu', 18); await val('#pr-nses', 18);
+  await P.click('#pr-ok'); await P.waitForTimeout(500);
+  OK('12 desde la atención: el cobro de hoy avisa que no se ponga otra vez en «Deja hoy»', await P.evaluate(() => /no lo pongas otra vez en «Deja hoy»/.test($('#modal').innerText)));
+  await P.evaluate(() => document.querySelector('input[name="anmet"][value="QR"]').click());
+  await P.evaluate(() => [...document.querySelectorAll('#modal button')].find(x => /Guardar pago/.test(x.textContent)).click()); await P.waitForTimeout(1500);
+  await P.evaluate(() => { try { closeModal() } catch (e) {} });
+  await P.fill('#f-acuenta', '100'); await P.dispatchEvent('#f-acuenta', 'input'); await P.evaluate(() => { setRadio('metodo', 'Efectivo'); recalcSaldo() }); await P.waitForTimeout(200);
+  OK('12 la barra del cobro dice «Hoy ya pagó Bs 1.500 a su plan»', /Hoy ya pagó Bs 1\.500 a su plan/.test(await P.evaluate(() => ($('#md-cobro') || {}).innerText || '')));
+  await P.click('#btn-save'); await P.waitForTimeout(1800); await P.evaluate(() => { try { closeModal() } catch (e) {} });
+  const pc = await P.evaluate(() => { const p = planesDe('Paciente Ficticia Consulta')[0]; return { cob: cobradoPlan(p), sal: saldoPlan(p), ev: p.sesiones[0], hecha: p.sesiones[0].hecha }; });
+  OK('12 la consulta (Bs 100) no cuenta como pago del plan: pagado 1.500, falta 7.240', pc.cob === 1500 && pc.sal === 7240 && pc.ev.aparte === true, pc);
 
   OK('sin errores de página', !errs.length, errs);
   OK('sin pedidos a la red real', !red.length, red);
