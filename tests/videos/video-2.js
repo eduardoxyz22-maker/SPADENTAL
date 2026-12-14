@@ -1,0 +1,30 @@
+/* Video 2 · Cómo cargar un paquete. Uso: node -r ../auditoria/netguard.js video-2.js spa|cos */
+const { grabar } = require('./rec.js'); const X = require('./datos.js');
+grabar(2, process.argv[2] || 'spa', async T => {
+  const { P } = T;
+  await T.entrar('video-doc-1');
+  await T.portada('Cómo cargar un paquete', 'Por ejemplo, un blanqueamiento de 3 sesiones con precio cerrado.', 'para las doctoras');
+  await T.ley(1, 'Nueva atención y el paciente, como siempre');
+  await T.tocar('nav button[data-v="atencion"]', { despues: 800 });
+  await T.escribir('#f-paciente', 'Mario Justiniano', { delay: 80 }); await T.escribir('#f-cel', '76543210');
+  await T.tocar('#seg-canal label.md-k-fb');
+  await T.ley(2, 'En «Servicios», tocá «📦 Sesión de un paquete o plan»');
+  await T.tocar('#btn-paq-srv', { despues: 900 });
+  await T.ley(3, 'Elegí el paquete', 'Ejemplo: Blanqueamiento · 3 sesiones · Bs 700');
+  await T.tocar('#modal button:has-text("Blanqueamiento")', { despues: 900 });
+  await T.ley(4, '¿Qué se hizo hoy? La sesión 1 (y la consulta, si la hubo, con su precio)');
+  await T.aro('#vp-hoy', 10); await T.espera(1200);
+  await T.escribir('#vp-cons-p', '150');
+  await T.ley(5, '¿Cuánto paga hoy? Tocá «Todo» o escribí el monto… y cómo pagó');
+  await T.tocar('#vp-chips button'); await T.tocar('label:has(> input[name="vp-met"][value="QR"])');
+  await T.ley(6, 'Abajo están las cuentas antes de guardar', 'Lo que se cobra hoy y lo que queda pagado para las sesiones 2 y 3');
+  await T.aro('#vp-cuentas'); await T.espera(3200);
+  await T.ley(7, 'Tocá «Cargar en la atención»');
+  await T.tocar('#modal button:has-text("Cargar en la atención")', { despues: 1000 });
+  await T.ley(8, 'Quedó todo cargado: tocá «Guardar atención»', 'El paquete se crea al guardar');
+  await T.tocar('#btn-save', { despues: 1800 });
+  await P.evaluate(() => { try { closeModal() } catch (e) {} const ps = planesDe('Mario Justiniano'); if (ps[0]) verPlan('Mario Justiniano', ps[0].id); }); await T.espera(900);
+  await T.ley(9, '¡Listo! En su ficha queda el paquete: 1 de 3 y pagado', 'Las sesiones 2 y 3 ya están cubiertas');
+  await T.aro('#modal'); await T.espera(3000);
+  await T.cierre('Paquete cargado', 'Nueva atención → «📦 Sesión de un paquete o plan» → el paquete → qué se hizo y cuánto paga → «Cargar en la atención» → «Guardar atención».');
+}, { cfg: X.CFG }).catch(e => { console.error(e); process.exit(1); });
