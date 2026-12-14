@@ -10686,8 +10686,15 @@ function editarPlan(nombre,id){
   if(bloqueaAjeno(nombre))return;
   var pl=planesDe(nombre).filter(function(x){return x.id===id})[0]||null;
   if(pl&&!planEsMio(pl)){noEsTuya();return}
-  if(pl&&!pl.paquete&&!pl.deClinica&&!(pl.sesiones||[]).some(function(s){return s.hecha}))return planRapido(nombre,null,pl.id);
+  /* el formulario corto rearma el plan entero: solo para un plan mal cargado (sin precio, cuotas absurdas, etapas que son números) */
+  if(pl&&planRoto(pl))return planRapido(nombre,null,pl.id);
   editorPlan(nombre,pl)}
+/* un plan mal cargado (caso real: 60 etapas «18 1…18 60», presupuesto 0 y 305 cuotas de Bs 0) y todavía sin sesiones hechas */
+function planRoto(pl){
+  if(!pl||pl.paquete||pl.deClinica||pl.estado==='cancelado'||(pl.sesiones||[]).some(function(s){return s.hecha}))return false;
+  var ses=pl.sesiones||[], cu=pl.cuotas||[];
+  return !(num(pl.total)>0)||cu.length>60||ses.length>60||(cu.length>0&&cu.every(function(c){return !(num(c.monto)>0)}))||
+    ses.some(function(s){return /^\s*\d+([.,]\d+)?(\s+\d+)?\s*$/.test(String(s.desc||''))})}
 
 function sumaEtapas(){
   return PL_ETAPAS.reduce(function(a,e){return a+(e.aparte?0:(num(e.cant)||1)*num(e.precio))},0)}
@@ -10858,16 +10865,16 @@ function planRapido(nombre,pre,planId){
     var precios=base.map(function(s){return num(s.precio)}).filter(function(x){return x>0}), igual=precios.length===base.length&&precios.every(function(x){return x===precios[0]});
     var cob=cobradoPlan(ed), ncE=(ed.cuotas||[]).length-((ed.cuotas||[])[0]&&cob>0.009&&Math.abs(num(ed.cuotas[0].monto)-cob)<0.01?1:0);
     pre={nombre:ed.nombre,total:num(ed.total)||'',nses:base.length,pses:igual?precios[0]:'',ncu:ncE>0&&ncE<=60?ncE:0,
-      fcu:((ed.cuotas||[]).filter(function(c){return c.fecha>hoyISO()})[0]||{}).fecha||'',prof:ed.prof||''}}
+      fcu:'',prof:ed.prof||''}}
   var pls=plantillasPlan().filter(function(t){return !t.paquete});
   var nomDef=pre.nombre||(pls[0]?pls[0].nombre:'Ortodoncia');
   var profDef=esDoctora()?PROF_ACTUAL:(keyPac($('#f-paciente').value)===keyPac(nombre)&&$('#f-prof').value.trim()&&!/^por definir$/i.test($('#f-prof').value.trim())
     ?profCanon($('#f-prof').value):duenaPlanDeducida({id:'',prof:''},nombre));
   var profs=(CFG.prof||[]).filter(function(x){return x&&x!=='Por definir'});
-  if(ed&&pre.prof)profDef=pre.prof;
+  if(ed&&pre.prof){profDef=pre.prof; if(profs.indexOf(pre.prof)<0)profs.push(pre.prof)}
   PR={nombre:nombre,planId:ed?ed.id:'',cobrado:ed?cobradoPlan(ed):0,fechaPlan:ed?ed.fecha:''};
   openModal('<h3>'+(ed?'✏️ Corregir plan':'🦷 Nuevo plan de tratamiento')+'</h3><p class="mini">'+esc(nombre)+'</p>'+
-    (ed?'<p class="hint" style="margin:6px 0 0">Todavía no tiene sesiones hechas: se rearma entero. '+(PR.cobrado>0.009?'Lo que ya pagó (<b>'+bs(PR.cobrado)+'</b>) sigue a cuenta de este plan.':'')+'</p>':'')+
+    (ed?'<p class="hint" style="margin:6px 0 0">Este plan quedó mal cargado y todavía no tiene sesiones hechas: se rearma entero con lo que pongas acá (las etapas y cuotas que tenía se reemplazan). '+(PR.cobrado>0.009?'Lo que ya pagó (<b>'+bs(PR.cobrado)+'</b>) sigue a cuenta de este plan.':'')+'</p>':'')+
     '<div style="margin-top:12px"><label>Tratamiento <span class="req">*</span></label>'+
       '<input id="pr-nom" list="dl-pr-nom" value="'+esc(nomDef)+'" placeholder="Ej. Ortodoncia, Implante, Rehabilitación">'+
       '<datalist id="dl-pr-nom">'+pls.map(function(t){return '<option value="'+esc(t.nombre)+'">'}).join('')+'</datalist></div>'+
@@ -10886,15 +10893,18 @@ function planRapido(nombre,pre,planId){
     '<div class="row-btn"><button class="btn" id="pr-ok" onclick="guardarPlanRapido()">'+(ed?'💾 Guardar el plan corregido':'💾 Crear plan')+'</button>'+
       '<button class="btn sec" onclick="planRapidoAEditor()">✏️ Más opciones (etapas a mano)</button>'+
       '<button class="btn ghost" onclick="'+(ed?'verPlan(\''+jss(nombre)+'\',\''+jss(ed.id)+'\')':'abrirPlanes(\''+jss(nombre)+'\')')+'">Cancelar</button></div>');
-  ['#pr-nom','#pr-tot','#pr-ini','#pr-ncu','#pr-fcu'].forEach(function(s){var el=$(s); if(el)el.oninput=el.onchange=function(){if(s==='#pr-nom')prSesiones(); prResumen()}});
-  PR.pre=pre; prSesiones(); prResumen()}
+  ['#pr-nom','#pr-tot','#pr-ini','#pr-ncu','#pr-fcu'].forEach(function(s){var el=$(s); if(el)el.oninput=el.onchange=function(){if(s==='#pr-tot')PR.totAuto=false; if(s==='#pr-nom')prSesiones(); prResumen()}});
+  PR.pre=pre; PR.totAuto=!pre.total; prSesiones(); prResumen()}
 /* las sesiones: en ortodoncia, controles mensuales (tantos como cuotas, se puede cambiar) y las etapas de siempre */
 function prSesiones(){
   var box=$('#pr-ses-box'); if(!box)return;
   var orto=prEsOrto($('#pr-nom').value), prev=box.getAttribute('data-orto');
   if(prev===String(orto))return;
+  var nAnt=($('#pr-nses')||{}).value, pAnt=($('#pr-pses')||{}).value;
   box.setAttribute('data-orto',String(orto));
-  var pre=PR.pre||{}, ed=!!PR.planId, nDef=pre.nses||(orto?Math.max(1,Math.round(num(($('#pr-ncu')||{}).value))||12):1);
+  var pre=Object.assign({},PR.pre||{}), ed=!!PR.planId;
+  if(nAnt)pre.nses=nAnt; if(pAnt)pre.pses=pAnt;
+  var nDef=pre.nses||(orto?Math.max(1,Math.round(num(($('#pr-ncu')||{}).value))||12):1);
   /* en un plan que se corrige, las etapas de siempre de ortodoncia no se agregan solas */
   var chk=!ed;
   box.innerHTML='<div class="grid g2"><div><label>'+(orto?'Controles mensuales':'¿En cuántas sesiones se hace?')+'</label><input id="pr-nses" inputmode="numeric" value="'+esc(String(nDef))+'"></div>'+
@@ -10902,15 +10912,21 @@ function prSesiones(){
     (orto?'<div class="pr-chk">'+[['ev','Evaluación y diagnóstico'],['in','Instalación de brackets'],['re','Retiro de brackets'],['rt','Retenedores']].map(function(x){
       return '<label><input type="checkbox" id="pr-'+x[0]+'"'+(chk?' checked':'')+'> '+x[1]+'</label>'}).join('')+'</div>':'');
   $$('#pr-ses-box input').forEach(function(el){el.oninput=el.onchange=function(){
-    if(el.id==='pr-pses'||el.id==='pr-nses'){var ps=num(($('#pr-pses')||{}).value), n=Math.round(num(($('#pr-nses')||{}).value)); if(ps>0&&n>0)$('#pr-tot').value=String(Math.round(ps*n*100)/100)}
+    if(el.id==='pr-pses')PR.psesTocado=true;
+    /* el total sale solo de «sesiones × precio» mientras nadie lo escribió a mano */
+    if(el.id==='pr-pses'||el.id==='pr-nses'){var ps=num(($('#pr-pses')||{}).value), n=Math.round(num(($('#pr-nses')||{}).value));
+      if(ps>0&&n>0&&(PR.totAuto||!num($('#pr-tot').value))){$('#pr-tot').value=String(Math.round(ps*n*100)/100); PR.totAuto=true}}
     prResumen()}});
-  var ps0=num(pre.pses), n0=Math.round(num(nDef)); if(ps0>0&&n0>0&&!num($('#pr-tot').value))$('#pr-tot').value=String(Math.round(ps0*n0*100)/100)}
+  var ps0=num(pre.pses), n0=Math.round(num(nDef)); if(ps0>0&&n0>0&&!num($('#pr-tot').value)){$('#pr-tot').value=String(Math.round(ps0*n0*100)/100); PR.totAuto=true}}
+/* montos con centavos: no se redondean en el resumen */
+function prBs(v){v=num(v); return Math.abs(v-Math.round(v))>0.004?(typeof mdBs2==='function'?mdBs2(v):'Bs '+v.toFixed(2)):bs(v)}
 function prLeer(){
   var t=function(s){var e=$(s); return e?String(e.value).trim():''};
   var nom=t('#pr-nom'), orto=prEsOrto(nom), tot=num(t('#pr-tot')), ini=PR.planId?num(PR.cobrado):num(t('#pr-ini')), ncu=Math.round(num(t('#pr-ncu'))), fcu=t('#pr-fcu')||addMeses(hoyISO(),1);
   var nses=Math.round(num(t('#pr-nses'))), pses=num(t('#pr-pses')), err=[], av=[];
-  if(pses>0&&nses>0&&Math.abs(pses*nses-tot)>0.009)av.push(nses+' × '+bs(pses)+' = '+bs(pses*nses)+', pero el total dice '+bs(tot)+': las sesiones se reparten el total');
+  if(PR.psesTocado&&pses>0&&nses>0&&Math.abs(pses*nses-tot)>0.009)av.push(nses+' × '+prBs(pses)+' = '+prBs(pses*nses)+', pero el total dice '+prBs(tot)+': las sesiones se reparten el total');
   if(!nom)err.push('Escribí el tratamiento');
+  else if(/^[\d\s.,]+$/.test(nom))err.push('El tratamiento se llama solo «'+nom+'»: escribí el nombre (ej. Ortodoncia). Los números van en sus casillas');
   if(['#pr-tot','#pr-ini','#pr-ncu','#pr-nses','#pr-pses'].some(function(s){return montoRaro(t(s))}))err.push('Un número tiene letras: escribilo solo con números');
   if(!(tot>0))err.push('Poné el precio total (sin precio no se pueden armar las cuotas ni saber cuánto debe)');
   if(ini<0||tot>0&&ini>tot+0.009)err.push(PR.planId?'Ya pagó '+bs(ini)+': el total no puede ser menos que eso':'Lo que deja hoy no puede ser más que el total');
@@ -10920,7 +10936,7 @@ function prLeer(){
   if(resto>0.009&&ncu>0&&resto/ncu<10)err.push('Cada cuota daría '+bs(resto/ncu)+': revisá el total o la cantidad de cuotas');
   if(!(nses>=1))err.push(orto?'Poné cuántos controles':'Poné en cuántas sesiones se hace');
   if(nses>60)err.push(nses+(orto?' controles':' sesiones')+' son demasiados: revisá el número');
-  if(fcu<hoyISO())av.push('La primera cuota es de una fecha pasada: va a aparecer vencida');
+  if(fcu<hoyISO()&&ncu>0)av.push('La primera cuota es de una fecha pasada: va a aparecer vencida');
   if(resto>0.009&&!ncu)av.push('Sin cuotas: paga el resto ('+bs(resto)+') a medida que viene');
   var cuotas=[];
   /* lo de hoy va como cuota 1 solo si después hay cuotas (sin cuotas, no hay calendario que armar) */
@@ -10945,6 +10961,7 @@ function prLeer(){
     /* «18 controles de 305»: la instalación va incluida y los controles a ese precio */
     etapas.forEach(function(e){if(e.cobra&&!/^Control/.test(e.desc))e.cobra=false}); cobran=nses; rep=[]; for(var z=0;z<nses;z++)rep.push(pses)}
   etapas.forEach(function(e){e.precio=e.cobra?(rep[q++]||0):0});
+  if(tot>0&&cobran>0&&tot/cobran<10)err.push('Cada '+(orto?'control':'sesión')+' saldría '+prBs(tot/cobran)+': revisá el total o la cantidad');
   return {nom:nom,orto:orto,tot:tot,ini:ini,resto:resto,ncu:ncu,fcu:fcu,nses:nses,cuotas:cuotas,etapas:etapas,err:err,av:av,
     prof:esDoctora()?PROF_ACTUAL:(($('#pr-prof')||{}).value||'')}}
 function prResumen(){
@@ -10953,36 +10970,47 @@ function prResumen(){
   var cu=L.cuotas.filter(function(c,i){return !(L.ini>0.009&&i===0)});
   var txt='';
   if(ok){
-    txt='<b>'+esc(L.nom)+'</b> por <b>'+bs(L.tot)+'</b>'+(L.prof?' · '+esc(L.prof):'')+
-      '<ul>'+(L.ini>0.009?(PR.planId?'<li>Ya pagó <b>'+bs(L.ini)+'</b> a este plan (sigue a cuenta).</li>':'<li>Hoy deja <b>'+bs(L.ini)+'</b> (después de crear el plan se registra el pago y entra a la caja).</li>'):'')+
-      (cu.length?'<li>El resto, <b>'+bs(L.resto)+'</b>, en <b>'+cu.length+' cuota'+(cu.length===1?'':'s')+' de '+bs(cu[0].monto)+'</b>'+
-        (cu.length>1&&cu[cu.length-1].monto!==cu[0].monto?' (la última de '+bs(cu[cu.length-1].monto)+')':'')+
-        ', una por mes: del '+fmtF(cu[0].fecha)+' al '+fmtF(cu[cu.length-1].fecha)+'.</li>':(L.resto>0.009?'<li>El resto, <b>'+bs(L.resto)+'</b>, lo paga a medida que viene.</li>':'<li>Queda todo pagado hoy.</li>'))+
-      '<li>'+L.etapas.length+' etapa'+(L.etapas.length===1?'':'s')+(function(){var ps=L.etapas.filter(function(e){return e.precio>0}).map(function(e){return e.precio}); return ps.length&&ps.every(function(x){return x===ps[0]})?' ('+ps.length+' de '+bs(ps[0])+')':''})()+': '+esc(L.etapas.length>4?L.etapas.slice(0,2).map(function(e){return e.desc}).join(', ')+' … '+L.etapas[L.etapas.length-1].desc:L.etapas.map(function(e){return e.desc}).join(', '))+'.</li></ul>'}
+    txt='<b>'+esc(L.nom)+'</b> por <b>'+prBs(L.tot)+'</b>'+(L.prof?' · '+esc(L.prof):'')+
+      '<ul>'+(L.ini>0.009?(PR.planId?'<li>Ya pagó <b>'+prBs(L.ini)+'</b> a este plan (sigue a cuenta).</li>':'<li>Hoy deja <b>'+prBs(L.ini)+'</b> (después de crear el plan se registra el pago y entra a la caja).</li>'):'')+
+      (cu.length?'<li>El resto, <b>'+prBs(L.resto)+'</b>, en <b>'+cu.length+' cuota'+(cu.length===1?'':'s')+' de '+prBs(cu[0].monto)+'</b>'+
+        (cu.length>1&&cu[cu.length-1].monto!==cu[0].monto?' (la última de '+prBs(cu[cu.length-1].monto)+')':'')+
+        ', una por mes: del '+fmtF(cu[0].fecha)+' al '+fmtF(cu[cu.length-1].fecha)+'.</li>':(L.resto>0.009?'<li>El resto, <b>'+prBs(L.resto)+'</b>, lo paga a medida que viene.</li>':'<li>Queda todo pagado hoy.</li>'))+
+      '<li>'+L.etapas.length+' etapa'+(L.etapas.length===1?'':'s')+(function(){var ps=L.etapas.filter(function(e){return e.precio>0}).map(function(e){return e.precio}); return ps.length&&ps.every(function(x){return x===ps[0]})?' ('+ps.length+' de '+prBs(ps[0])+')':''})()+': '+esc(L.etapas.length>4?L.etapas.slice(0,2).map(function(e){return e.desc}).join(', ')+' … '+L.etapas[L.etapas.length-1].desc:L.etapas.map(function(e){return e.desc}).join(', '))+'.</li></ul>'}
   box.className='pr-res'+(ok?' ok':' mal');
   box.innerHTML=(ok?'<div class="pr-res-t">Así va a quedar</div>'+txt:'<div class="pr-res-t">Falta algo</div><ul>'+L.err.map(function(e){return '<li>'+esc(e)+'</li>'}).join('')+'</ul>')+
     (L.av.length?'<div class="pr-res-av">'+L.av.map(function(e){return '⚠ '+esc(e)}).join('<br>')+'</div>':'')}
 function guardarPlanRapido(){
   var nombre=PR.nombre, L=prLeer(); if(L.err.length){toast(L.err[0],1);prResumen();return}
   if(bloqueaAjeno(nombre))return;
+  if(PR.guardando)return;
+  /* al corregir: antes se trae lo último de la hoja (otra pantalla pudo marcar una sesión mientras tanto) */
+  if(PR.planId&&CONNECTED&&!PR.fresco){PR.guardando=true; var b=$('#pr-ok'); if(b){b.disabled=true; b.textContent='Revisando…'}
+    return flushQueue().then(pullServer).catch(function(){}).then(function(){PR.guardando=false; PR.fresco=true; try{guardarPlanRapido()}finally{PR.fresco=false}})}
+  if(!PR.planId&&PR.creadoId){verPlan(nombre,PR.creadoId); return}
   var p=pacDe(nombre); p.nombre=String(nombre||'').trim();
   var ses=L.etapas.map(function(e,i){return {n:i+1,desc:e.desc,precio:e.precio,aparte:false,hecha:false,fecha:'',atencionId:''}});
   if(PR.planId){
     var pl=p.planes.filter(function(x){return x.id===PR.planId})[0];
     if(!pl){toast('Ese plan ya no está',1);return}
     if(!planEsMio(pl)){noEsTuya();return}
-    if((pl.sesiones||[]).some(function(s){return s.hecha})){toast('Este plan ya tiene sesiones hechas: corregilo con «Más opciones»',1);return}
+    if((pl.sesiones||[]).some(function(s){return s.hecha})){toast('Mientras tanto se marcó una sesión de este plan: corregilo con «✏️ Editar plan» (el editor de siempre)',1);verPlan(nombre,pl.id);return}
     pl.nombre=L.nom; pl.total=L.tot; pl.cuotas=L.cuotas; pl.sesiones=ses; if(!esDoctora())pl.prof=L.prof;
     savePac(p); toast('Plan corregido ✅'+(PR.cobrado>0.009?' · lo pagado ('+bs(PR.cobrado)+') sigue a cuenta del plan':'')); verPlan(nombre,pl.id); return}
   var plan=planNormalize({prof:L.prof});
   plan.nombre=L.nom; plan.fecha=hoyISO(); plan.total=L.tot; plan.notas='';
   plan.cuotas=L.cuotas;
   plan.sesiones=ses;
-  p.planes.push(plan); savePac(p);
+  p.planes.push(plan); savePac(p); PR.creadoId=plan.id;
   var tomo=tomarPlanEnForm(nombre,plan.id);
   toast('Plan creado ✅'+(tomo?' · quedó elegido en la atención que estás cargando':''));
   /* lo que deja hoy: el cobro de siempre (entra a la caja y queda a cuenta de este plan), con el monto ya puesto */
-  if(L.ini>0.009){nuevoAnticipo(nombre,plan.id); var m=$('#an-monto'); if(m)m.value=String(L.ini); var nt=$('#an-nota'); if(nt)nt.value='Inicial del plan '+L.nom; return}
+  if(L.ini>0.009){
+    if(!puedePagoPlan(nombre,plan.id)){toast('Plan creado. Lo que deja hoy ('+prBs(L.ini)+') lo registra recepción con «💰 Pago adelantado o cuota»',1); verPlan(nombre,plan.id); return}
+    nuevoAnticipo(nombre,plan.id); var m=$('#an-monto'); if(m)m.value=String(L.ini); var nt=$('#an-nota'); if(nt)nt.value='Inicial del plan '+L.nom;
+    var h=$('#modal .hint');
+    if(h)h.insertAdjacentHTML('afterend','<div class="avisomed nota" style="margin-top:8px">Si hoy no lo cobrás, la cuota 1 ('+prBs(L.ini)+') queda pendiente y aparece en 🔔 Recordatorios.'+
+      (desdeLaAtencion(nombre)?' <b>Este pago ya cuenta como cobrado: en la atención que estás cargando no lo pongas otra vez en «Deja hoy».</b>':'')+'</div>');
+    return}
   if(!tomo&&desdeLaAtencion(nombre)){preguntaSesionHoy(nombre,plan);return}
   verPlan(nombre,plan.id)}
 /* «Más opciones»: el editor de siempre, con lo que ya se escribió */
@@ -10990,7 +11018,9 @@ function planRapidoAEditor(){
   var L=prLeer(), nombre=PR.nombre;
   if(PR.planId){var pe=planesDe(nombre).filter(function(x){return x.id===PR.planId})[0]; if(pe)return editorPlan(nombre,pe)}
   editorPlan(nombre,null,{nombre:L.nom,total:L.tot||'',etapas:L.etapas.map(function(e){return {desc:e.desc,cant:1,precio:e.precio}})});
-  if(L.ini>0.009||L.ncu>0){var n=$('#pl-ncuo'); if(n)n.value=String(L.cuotas.length||''); var f=$('#pl-fcuo'); if(f&&L.cuotas[0])f.value=L.cuotas[0].fecha}
+  /* en el editor de siempre las cuotas son todas iguales: las del resto; lo de hoy se registra después con «💰 Pago adelantado o cuota» */
+  if(L.ncu>0){var n=$('#pl-ncuo'); if(n)n.value=String(L.ncu); var f=$('#pl-fcuo'); if(f)f.value=L.fcu}
+  if(L.ini>0.009)toast('Lo que deja hoy ('+prBs(L.ini)+') se registra después de guardar, con «💰 Pago adelantado o cuota»',1);
   if(L.prof&&$('#pl-prof'))$('#pl-prof').value=L.prof}
 
 function agregarControl(nombre,id){
@@ -21419,16 +21449,23 @@ try{
     var m=$('#modal'); if(!m)return;
     var et=[].slice.call(m.querySelectorAll('.pl-fila'));
     if(et.length>6){
-      var pend=et.filter(function(f){var p=f.querySelector('.pill'); return p&&/pendiente/.test(p.textContent)}),
+      var pend=et.filter(function(f){return [].some.call(f.querySelectorAll('.pill'),function(p){return /pendiente/.test(p.textContent)})}),
           hech=et.filter(function(f){return pend.indexOf(f)<0});
-      var debe=et.filter(function(f){return /Cobrar lo que debe/.test(f.textContent)});
+      /* lo que debe plata no se esconde (aunque quien mira no tenga el botón de cobrar) */
+      var debe=et.filter(function(f){return /Cobrar lo que debe/.test(f.textContent)||[].some.call(f.querySelectorAll('b[style*="clay"]'),function(b){return /\d/.test(b.textContent)&&!/Bs 0$/.test(b.textContent.trim())})});
       plegar(et,hech.slice(-2).concat(pend.slice(0,3),debe),'todas las etapas',et[et.length-1])}
     var cu=[].slice.call(m.querySelectorAll('.ses'));
     if(cu.length>6){
       var imp=cu.filter(function(c){return /venció|pagó /.test(c.textContent)}),
           sinPagar=cu.filter(function(c){return !c.classList.contains('ok')}), pag=cu.filter(function(c){return c.classList.contains('ok')});
       plegar(cu,pag.slice(-1).concat(imp,sinPagar.slice(0,3)),'todas las cuotas',cu[cu.length-1])}};
-  if(typeof verPlan==='function'){var _vpc=verPlan; verPlan=function(){var r=_vpc.apply(this,arguments); try{mdPlanCompacto()}catch(e){} return r}}
+  if(typeof verPlan==='function'){var _vpc=verPlan; verPlan=function(nombre,id){var r=_vpc.apply(this,arguments); try{mdPlanCompacto()}catch(e){}
+    /* un plan mal cargado (sin precio, cuotas absurdas, etapas que son números): se ofrece rearmarlo con el formulario corto */
+    try{var pl=planesDe(nombre).filter(function(x){return x.id===id})[0], m=$('#modal h3');
+      if(pl&&planRoto(pl)&&planEsMio(pl)&&m&&!$('#md-pl-roto'))m.parentNode.insertBefore(Object.assign(document.createElement('div'),{id:'md-pl-roto',className:'avisomed nota',
+        innerHTML:'⚠ <b>Este plan parece mal cargado</b> ('+(!(num(pl.total)>0)?'sin precio':(pl.cuotas||[]).length>60?(pl.cuotas||[]).length+' cuotas':'etapas que son solo números')+'). '+
+          '<div class="row-btn" style="margin-top:6px"><button class="btn sm" onclick="planRapido(\''+jss(nombre)+'\',null,\''+jss(id)+'\')">🛠 Corregir el plan</button></div>'}),(($('#modal p.mini')||m).nextSibling))}catch(e){}
+    return r}}
   try{var st=document.createElement('style'); st.textContent='.pl-oculta{display:none!important}.pl-ver-todas{margin-top:8px;width:100%}'; document.head.appendChild(st)}catch(e){}
   if(typeof ASIS_NOVEDADES!=='undefined'){
     ASIS_NOVEDADES.push({id:'plan-rapido', f:'2026-12-14', t:'🦷 Crear un plan, en un solo paso',

@@ -94,6 +94,37 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   await P.evaluate(n => guardarPlan(n, null), A); await P.waitForTimeout(300);
   OK('6 editor: 61 repeticiones de una etapa no se guardan (antes se cortaba en 60 sin avisar)', planSrv(A).length === 1 && await P.evaluate(() => /máximo son 60/.test(($('#toast') || {}).textContent || '')));
 
+  /* 7 · revisión de Fable: «Editar» un plan bien armado abre el editor de siempre (no lo rearma) */
+  await P.evaluate(n => { try { closeModal() } catch (e) {} editarPlan(n, planesDe(n)[0].id); }, A); await P.waitForTimeout(400);
+  OK('7 «Editar plan» en un plan bien armado abre el editor de siempre, con sus 22 etapas', await P.evaluate(() => !!$('#pl-nom') && !$('#pr-nom') && PL_ETAPAS.length === 22));
+  await P.evaluate(() => closeModal());
+  /* 8 · un plan roto avisa en su ventana y ofrece corregirlo */
+  s.handle({ action: 'pac', registro: { nombre: 'Paciente Ficticia Rota', med: {}, planes: [{ id: 'plrota', nombre: 'Ortodoncia', fecha: '2026-12-14', estado: 'activo', total: 0, prof: 'Dra. Externa', sesiones: [{ n: 1, desc: '18 1', precio: 0 }, { n: 2, desc: '18 2', precio: 0 }], cuotas: [] }] } });
+  await P.evaluate(() => pullServer()); await P.waitForTimeout(800);
+  await P.evaluate(() => verPlan('Paciente Ficticia Rota', 'plrota')); await P.waitForTimeout(400);
+  OK('8 el plan roto muestra «Este plan parece mal cargado (sin precio)» con «🛠 Corregir el plan»', await P.evaluate(() => /Este plan parece mal cargado/.test(($('#md-pl-roto') || {}).textContent || '') && /sin precio/.test($('#md-pl-roto').textContent) && !!$('#md-pl-roto button')));
+  await P.evaluate(() => $('#md-pl-roto button').click()); await P.waitForTimeout(400);
+  OK('8 «Corregir» abre el formulario corto y conserva la doctora aunque no esté en Ajustes', await P.evaluate(() => /Corregir plan/.test($('#modal').innerText) && $('#pr-prof').value === 'Dra. Externa'));
+  /* 9 · frenos nuevos del formulario corto */
+  await P.evaluate(() => { closeModal(); nuevoPlan('Paciente Ficticia Orto'); }); await P.waitForTimeout(300);
+  await val('#pr-nom', '18');
+  OK('9 un tratamiento que se llama solo «18» no se guarda', !(await puede()) && /se llama solo «18»/.test(await res()), await res());
+  await val('#pr-nom', 'Implante'); await val('#pr-tot', 50); await val('#pr-nses', 6); await val('#pr-ncu', 0);
+  OK('9 cada sesión de Bs 8,33: no deja («revisá el total o la cantidad»)', !(await puede()) && /Cada sesión saldría Bs 8,33/.test(await res()), await res());
+  await val('#pr-tot', '6000.5'); await val('#pr-nses', 1);
+  OK('9 con centavos el resumen no redondea (Bs 6.000,50)', /Bs 6\.000,50/.test(await res()), await res());
+  await val('#pr-tot', '5000'); await val('#pr-nses', 4); await val('#pr-pses', 1000);
+  OK('9 un total escrito a mano no lo pisa el precio por sesión (avisa la diferencia)', await P.evaluate(() => $('#pr-tot').value) === '5000' && /4 × Bs 1\.000 = Bs 4\.000, pero el total dice Bs 5\.000/.test(await res()), await res());
+  await val('#pr-nom', 'Ortodoncia');
+  OK('9 cambiar a Ortodoncia no borra lo escrito (4 y 1.000 siguen)', await P.evaluate(() => $('#pr-nses').value === '4' && $('#pr-pses').value === '1000'));
+  /* 10 · lo de hoy: aviso si no se cobra y, desde una atención, que no se cobre dos veces */
+  await val('#pr-nom', 'Implante'); await val('#pr-tot', 3000); await val('#pr-pses', ''); await val('#pr-nses', 2); await val('#pr-ini', 500); await val('#pr-ncu', 5);
+  await P.click('#pr-ok'); await P.waitForTimeout(500);
+  OK('10 el cobro de hoy avisa que si no se cobra la cuota 1 queda pendiente', await P.evaluate(() => /Si hoy no lo cobrás, la cuota 1 \(Bs 500\) queda pendiente/.test($('#modal').innerText)));
+  const nAntes = (planSrv(A) || []).length;
+  await P.evaluate(() => { closeModal(); guardarPlanRapido(); }); await P.waitForTimeout(400);
+  OK('10 tocar «Crear plan» otra vez no crea un plan repetido', (planSrv(A) || []).length === nAntes, [(planSrv(A) || []).length, nAntes]);
+
   OK('sin errores de página', !errs.length, errs);
   OK('sin pedidos a la red real', !red.length, red);
   await b.close();
