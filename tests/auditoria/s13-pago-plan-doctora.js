@@ -16,7 +16,7 @@ const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PASS ' : 'FAIL ') 
   await nueva(ADM, { pac: 'Pac Mirna', total: 100, acuenta: 100, prof: 'Dra. Mirna' });
   // la dueña arma un plan para cada doctora
   const armar = async (pac, prof) => {
-    ADM.w.nuevoPlan(pac); await ADM.tick(5);
+    ADM.w.editorPlan(pac, null); await ADM.tick(5);
     const i = ADM.w.plantillasPlan().findIndex(t => t.nombre === 'Ortodoncia'); ADM.$('#pl-tipo').value = String(i); ADM.w.aplicarPlantilla(i);
     if (ADM.$('#pl-prof')) ADM.setVal('#pl-prof', prof);
     ADM.w.PL_ETAPAS.forEach(e => { if (/Instalación/.test(e.desc)) e.precio = 3000; });

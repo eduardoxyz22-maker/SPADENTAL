@@ -2803,6 +2803,11 @@ header nav.md-nav-c2 .pill{padding:0 4px;font-size:9.5px;min-width:0}
 #nav-pauta{display:none}
 body.rol-pauta #nav-pauta{display:inline-flex}
 body.rol-pauta header nav button:not(#nav-pauta):not(#nav-duena),body.rol-pauta #asis{display:none!important}
+.pr-res{border-radius:14px;padding:12px 14px;border:1.5px solid var(--line)}.pr-res ul{margin:6px 0 0 18px;padding:0}.pr-res li{margin:3px 0}
+.pr-res.ok{background:var(--lime-sf,#F3F8DC);border-color:#B9D36A}.pr-res.mal{background:#FFF1EE;border-color:#F2B8A8}
+.pr-res-t{font-weight:800;font-size:12px;letter-spacing:.5px;text-transform:uppercase;color:var(--gray)}
+.pr-res-av{margin-top:8px;font-size:13px;color:#8A5A00}.pr-chk{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}
+.pr-chk label{display:flex;align-items:center;gap:6px;font-size:13px;margin:0;font-weight:600}.pr-chk input{width:auto;margin:0}
 </style>
 </head>
 <body class="locked">
@@ -10675,11 +10680,13 @@ function borrarPlantilla(i){
 
 /* ---------- crear / editar ---------- */
 var PL_ETAPAS=[];
-function nuevoPlan(nombre,pre){editorPlan(nombre,null,pre)}
+/* crear un plan: el «Plan rápido»; con etapas ya armadas (un presupuesto recomendado) va al editor de siempre */
+function nuevoPlan(nombre,pre){if(pre&&Array.isArray(pre.etapas)&&pre.etapas.length)return editorPlan(nombre,null,pre); planRapido(nombre,pre)}
 function editarPlan(nombre,id){
   if(bloqueaAjeno(nombre))return;
   var pl=planesDe(nombre).filter(function(x){return x.id===id})[0]||null;
   if(pl&&!planEsMio(pl)){noEsTuya();return}
+  if(pl&&!pl.paquete&&!pl.deClinica&&!(pl.sesiones||[]).some(function(s){return s.hecha}))return planRapido(nombre,null,pl.id);
   editorPlan(nombre,pl)}
 
 function sumaEtapas(){
@@ -10788,6 +10795,15 @@ function guardarPlan(nombre,id){
     var n=Math.max(1,Math.min(60,Math.round(num(e.cant)||1)));
     for(var i=0;i<n;i++)etapas.push({desc:n>1?d+' '+(i+1):d,precio:num(e.precio),aparte:!!e.aparte,orig:n===1?(e.orig||null):null})});
   if(!etapas.length){toast('Poné al menos una etapa',1);return}
+  /* frenos contra números puestos en el lugar equivocado (caso real: 60 etapas «18 1…18 60», presupuesto 0, 305 cuotas) */
+  var ncuo=Math.round(num($('#pl-ncuo').value)), totV=$('#pl-tot').value.trim()!==''?num($('#pl-tot').value):sumaEtapas();
+  if(ncuo>60){toast(ncuo+' cuotas son más de 5 años: revisá el número (¿pusiste el monto en vez de la cantidad?)',1);return}
+  if(ncuo>0&&!(totV>0)){toast('Para armar cuotas falta el presupuesto acordado (Bs)',1);return}
+  var grande=PL_ETAPAS.filter(function(e){return String(e.desc||'').trim()&&Math.round(num(e.cant)||1)>60})[0];
+  if(grande){toast('«'+String(grande.desc).trim()+'» × '+Math.round(num(grande.cant))+': el máximo son 60. Revisá la cantidad',1);return}
+  var soloNum=PL_ETAPAS.filter(function(e){return /^\s*\d+([.,]\d+)?\s*$/.test(String(e.desc||''))})[0];
+  if(soloNum&&!confirm('Una etapa se llama solo «'+String(soloNum.desc).trim()+'». ¿Es el nombre de la etapa?\n\nSi era un precio o una cantidad, tocá Cancelar y ponelo en su casilla.'))return;
+  if(etapas.length>30&&!(totV>0)&&!confirm(etapas.length+' etapas sin presupuesto. ¿Está bien así?'))return;
   var plan=id?p.planes.filter(function(x){return x.id===id})[0]:null;
   if(plan&&!planEsMio(plan)){noEsTuya();return}
   if(montoRaro($('#pl-tot').value)){toast('El presupuesto tiene letras: escribilo solo con números',1);return}
@@ -10814,6 +10830,168 @@ function guardarPlan(nombre,id){
   if(!id&&!tomo&&desdeLaAtencion(nombre)){preguntaSesionHoy(nombre,plan);return}
   if(!tomo&&keyPac($('#f-paciente').value)===keyPac(nombre))renderPlanSel($('#f-plan').value||'');
   verPlan(nombre,plan.id)}
+
+/* =====================================================================
+   PLAN RÁPIDO (12/2026): crear un plan con lo que se sabe en recepción
+   Tratamiento · precio total · cuánto deja hoy · en cuántas cuotas paga el resto
+   · cuántos controles o sesiones. Arma solo las cuotas (por mes calendario) y las
+   sesiones con su precio repartido, y muestra en palabras cómo queda ANTES de
+   guardar. Lo de siempre (etapas a mano) sigue en «Más opciones».
+   Caso real: un plan quedó con 60 etapas «18 1…18 60» de Bs 0, presupuesto 0 y
+   305 cuotas hasta 2051, sin que el formulario dijera nada.
+   ===================================================================== */
+var PR={};
+function addMeses(s,k){
+  var p=String(s).split('-'), y=+p[0], m=+p[1]-1+k, d=+p[2];
+  var Y=y+Math.floor(m/12), M=((m%12)+12)%12, ult=new Date(Y,M+1,0).getDate();
+  return Y+'-'+String(M+1).padStart(2,'0')+'-'+String(Math.min(d,ult)).padStart(2,'0')}
+function prEsOrto(n){return /orto|bracket|alinead/i.test(String(n||''))}
+function planRapido(nombre,pre,planId){
+  if(bloqueaAjeno(nombre))return;
+  nombre=String(nombre||'').trim(); if(!nombre){toast('Primero escribí el nombre del paciente',1);return}
+  pre=pre||{};
+  /* corregir un plan que todavía no tiene sesiones hechas: lo pagado queda a cuenta del mismo plan */
+  var ed=planId?planesDe(nombre).filter(function(x){return x.id===planId})[0]:null;
+  if(planId&&!ed){toast('Ese plan ya no está',1);return}
+  if(ed){
+    var sesE=ed.sesiones||[], ctrl=sesE.filter(function(s){return /control/i.test(s.desc||'')}), base=prEsOrto(ed.nombre)&&ctrl.length?ctrl:sesE;
+    var precios=base.map(function(s){return num(s.precio)}).filter(function(x){return x>0}), igual=precios.length===base.length&&precios.every(function(x){return x===precios[0]});
+    var cob=cobradoPlan(ed), ncE=(ed.cuotas||[]).length-((ed.cuotas||[])[0]&&cob>0.009&&Math.abs(num(ed.cuotas[0].monto)-cob)<0.01?1:0);
+    pre={nombre:ed.nombre,total:num(ed.total)||'',nses:base.length,pses:igual?precios[0]:'',ncu:ncE>0&&ncE<=60?ncE:0,
+      fcu:((ed.cuotas||[]).filter(function(c){return c.fecha>hoyISO()})[0]||{}).fecha||'',prof:ed.prof||''}}
+  var pls=plantillasPlan().filter(function(t){return !t.paquete});
+  var nomDef=pre.nombre||(pls[0]?pls[0].nombre:'Ortodoncia');
+  var profDef=esDoctora()?PROF_ACTUAL:(keyPac($('#f-paciente').value)===keyPac(nombre)&&$('#f-prof').value.trim()&&!/^por definir$/i.test($('#f-prof').value.trim())
+    ?profCanon($('#f-prof').value):duenaPlanDeducida({id:'',prof:''},nombre));
+  var profs=(CFG.prof||[]).filter(function(x){return x&&x!=='Por definir'});
+  if(ed&&pre.prof)profDef=pre.prof;
+  PR={nombre:nombre,planId:ed?ed.id:'',cobrado:ed?cobradoPlan(ed):0,fechaPlan:ed?ed.fecha:''};
+  openModal('<h3>'+(ed?'✏️ Corregir plan':'🦷 Nuevo plan de tratamiento')+'</h3><p class="mini">'+esc(nombre)+'</p>'+
+    (ed?'<p class="hint" style="margin:6px 0 0">Todavía no tiene sesiones hechas: se rearma entero. '+(PR.cobrado>0.009?'Lo que ya pagó (<b>'+bs(PR.cobrado)+'</b>) sigue a cuenta de este plan.':'')+'</p>':'')+
+    '<div style="margin-top:12px"><label>Tratamiento <span class="req">*</span></label>'+
+      '<input id="pr-nom" list="dl-pr-nom" value="'+esc(nomDef)+'" placeholder="Ej. Ortodoncia, Implante, Rehabilitación">'+
+      '<datalist id="dl-pr-nom">'+pls.map(function(t){return '<option value="'+esc(t.nombre)+'">'}).join('')+'</datalist></div>'+
+    (esDoctora()?'':'<div style="margin-top:12px"><label>Doctora que lo lleva</label><select id="pr-prof"><option value="">— lo ven todas —</option>'+
+      profs.map(function(x){return '<option'+(x===profDef?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'</select></div>')+
+    '<div class="grid g2" style="margin-top:12px">'+
+      '<div><label>Precio total del tratamiento Bs <span class="req">*</span></label><input id="pr-tot" inputmode="decimal" value="'+esc(pre.total||'')+'" placeholder="Ej. 8740"></div>'+
+      (ed?'<div><label>Ya pagó a este plan</label><input value="'+esc(bs(PR.cobrado))+'" readonly></div></div>'
+        :'<div><label>Hoy deja (inicial) Bs</label><input id="pr-ini" inputmode="decimal" placeholder="0 si hoy no paga"></div></div>')+
+    '<div class="grid g2" style="margin-top:12px">'+
+      '<div><label>El resto, en cuántas cuotas</label><input id="pr-ncu" inputmode="numeric" value="'+esc(String(pre.ncu!=null?pre.ncu:12))+'" placeholder="0 = paga a medida que viene"></div>'+
+      '<div><label>Primera cuota</label><input type="date" id="pr-fcu" value="'+esc(pre.fcu||addMeses(hoyISO(),1))+'"></div></div>'+
+    '<p class="hint" style="margin:6px 0 0">Una cuota por mes, el mismo día. Las vencidas aparecen solas en 🔔 Recordatorios.</p>'+
+    '<div id="pr-ses-box" style="margin-top:12px"></div>'+
+    '<div id="pr-res" class="pr-res" style="margin-top:14px"></div>'+
+    '<div class="row-btn"><button class="btn" id="pr-ok" onclick="guardarPlanRapido()">'+(ed?'💾 Guardar el plan corregido':'💾 Crear plan')+'</button>'+
+      '<button class="btn sec" onclick="planRapidoAEditor()">✏️ Más opciones (etapas a mano)</button>'+
+      '<button class="btn ghost" onclick="'+(ed?'verPlan(\''+jss(nombre)+'\',\''+jss(ed.id)+'\')':'abrirPlanes(\''+jss(nombre)+'\')')+'">Cancelar</button></div>');
+  ['#pr-nom','#pr-tot','#pr-ini','#pr-ncu','#pr-fcu'].forEach(function(s){var el=$(s); if(el)el.oninput=el.onchange=function(){if(s==='#pr-nom')prSesiones(); prResumen()}});
+  PR.pre=pre; prSesiones(); prResumen()}
+/* las sesiones: en ortodoncia, controles mensuales (tantos como cuotas, se puede cambiar) y las etapas de siempre */
+function prSesiones(){
+  var box=$('#pr-ses-box'); if(!box)return;
+  var orto=prEsOrto($('#pr-nom').value), prev=box.getAttribute('data-orto');
+  if(prev===String(orto))return;
+  box.setAttribute('data-orto',String(orto));
+  var pre=PR.pre||{}, ed=!!PR.planId, nDef=pre.nses||(orto?Math.max(1,Math.round(num(($('#pr-ncu')||{}).value))||12):1);
+  /* en un plan que se corrige, las etapas de siempre de ortodoncia no se agregan solas */
+  var chk=!ed;
+  box.innerHTML='<div class="grid g2"><div><label>'+(orto?'Controles mensuales':'¿En cuántas sesiones se hace?')+'</label><input id="pr-nses" inputmode="numeric" value="'+esc(String(nDef))+'"></div>'+
+      '<div><label>Bs por '+(orto?'control':'sesión')+' (opcional)</label><input id="pr-pses" inputmode="decimal" value="'+esc(String(pre.pses||''))+'" placeholder="Ej. 305: el total sale solo"></div></div>'+
+    (orto?'<div class="pr-chk">'+[['ev','Evaluación y diagnóstico'],['in','Instalación de brackets'],['re','Retiro de brackets'],['rt','Retenedores']].map(function(x){
+      return '<label><input type="checkbox" id="pr-'+x[0]+'"'+(chk?' checked':'')+'> '+x[1]+'</label>'}).join('')+'</div>':'');
+  $$('#pr-ses-box input').forEach(function(el){el.oninput=el.onchange=function(){
+    if(el.id==='pr-pses'||el.id==='pr-nses'){var ps=num(($('#pr-pses')||{}).value), n=Math.round(num(($('#pr-nses')||{}).value)); if(ps>0&&n>0)$('#pr-tot').value=String(Math.round(ps*n*100)/100)}
+    prResumen()}});
+  var ps0=num(pre.pses), n0=Math.round(num(nDef)); if(ps0>0&&n0>0&&!num($('#pr-tot').value))$('#pr-tot').value=String(Math.round(ps0*n0*100)/100)}
+function prLeer(){
+  var t=function(s){var e=$(s); return e?String(e.value).trim():''};
+  var nom=t('#pr-nom'), orto=prEsOrto(nom), tot=num(t('#pr-tot')), ini=PR.planId?num(PR.cobrado):num(t('#pr-ini')), ncu=Math.round(num(t('#pr-ncu'))), fcu=t('#pr-fcu')||addMeses(hoyISO(),1);
+  var nses=Math.round(num(t('#pr-nses'))), pses=num(t('#pr-pses')), err=[], av=[];
+  if(pses>0&&nses>0&&Math.abs(pses*nses-tot)>0.009)av.push(nses+' × '+bs(pses)+' = '+bs(pses*nses)+', pero el total dice '+bs(tot)+': las sesiones se reparten el total');
+  if(!nom)err.push('Escribí el tratamiento');
+  if(['#pr-tot','#pr-ini','#pr-ncu','#pr-nses','#pr-pses'].some(function(s){return montoRaro(t(s))}))err.push('Un número tiene letras: escribilo solo con números');
+  if(!(tot>0))err.push('Poné el precio total (sin precio no se pueden armar las cuotas ni saber cuánto debe)');
+  if(ini<0||tot>0&&ini>tot+0.009)err.push(PR.planId?'Ya pagó '+bs(ini)+': el total no puede ser menos que eso':'Lo que deja hoy no puede ser más que el total');
+  var resto=Math.max(0,Math.round((tot-ini)*100)/100);
+  if(ncu<0)err.push('Las cuotas no pueden ser negativas');
+  if(ncu>60)err.push(ncu+' cuotas son más de 5 años: revisá el número (¿pusiste el monto en vez de la cantidad?)');
+  if(resto>0.009&&ncu>0&&resto/ncu<10)err.push('Cada cuota daría '+bs(resto/ncu)+': revisá el total o la cantidad de cuotas');
+  if(!(nses>=1))err.push(orto?'Poné cuántos controles':'Poné en cuántas sesiones se hace');
+  if(nses>60)err.push(nses+(orto?' controles':' sesiones')+' son demasiados: revisá el número');
+  if(fcu<hoyISO())av.push('La primera cuota es de una fecha pasada: va a aparecer vencida');
+  if(resto>0.009&&!ncu)av.push('Sin cuotas: paga el resto ('+bs(resto)+') a medida que viene');
+  var cuotas=[];
+  /* lo de hoy va como cuota 1 solo si después hay cuotas (sin cuotas, no hay calendario que armar) */
+  if(ini>0.009&&resto>0.009&&ncu>0)cuotas.push({n:1,fecha:PR.planId?(PR.fechaPlan||hoyISO()):hoyISO(),monto:ini});
+  if(resto>0.009&&ncu>0&&ncu<=60){
+    var base=Math.floor(resto/ncu);
+    for(var i=0;i<ncu;i++)cuotas.push({n:cuotas.length+1,fecha:addMeses(fcu,i),monto:i===ncu-1?Math.round((resto-base*(ncu-1))*100)/100:base})}
+  /* sesiones: el precio total repartido entre las que se cobran (la evaluación, el retiro y los retenedores van incluidos en 0) */
+  var etapas=[];
+  if(orto){
+    var c=function(k){var e=$('#pr-'+k); return !e||e.checked};
+    if(c('ev'))etapas.push({desc:'Evaluación y diagnóstico',cobra:false});
+    if(c('in'))etapas.push({desc:'Instalación de brackets',cobra:true});
+    for(var j=0;j<Math.min(60,Math.max(0,nses));j++)etapas.push({desc:'Control mensual '+(j+1),cobra:true});
+    if(c('re'))etapas.push({desc:'Retiro de brackets',cobra:false});
+    if(c('rt'))etapas.push({desc:'Retenedores',cobra:false})}
+  else for(var k=0;k<Math.min(60,Math.max(0,nses));k++)etapas.push({desc:nses>1?nom+' · sesión '+(k+1):nom,cobra:true});
+  /* con precio por sesión y que cuadra con el total: cada una a ese precio; si no, el total repartido parejo */
+  var cobran=etapas.filter(function(e){return e.cobra}).length, cuadra=pses>0&&Math.abs(pses*cobran-tot)<0.01,
+      rep=cuadra?etapas.filter(function(e){return e.cobra}).map(function(){return pses}):(cobran&&tot>0?repartirPrecio(tot,cobran):[]), q=0;
+  if(orto&&!cuadra&&pses>0&&cobran!==nses&&Math.abs(pses*nses-tot)<0.01){
+    /* «18 controles de 305»: la instalación va incluida y los controles a ese precio */
+    etapas.forEach(function(e){if(e.cobra&&!/^Control/.test(e.desc))e.cobra=false}); cobran=nses; rep=[]; for(var z=0;z<nses;z++)rep.push(pses)}
+  etapas.forEach(function(e){e.precio=e.cobra?(rep[q++]||0):0});
+  return {nom:nom,orto:orto,tot:tot,ini:ini,resto:resto,ncu:ncu,fcu:fcu,nses:nses,cuotas:cuotas,etapas:etapas,err:err,av:av,
+    prof:esDoctora()?PROF_ACTUAL:(($('#pr-prof')||{}).value||'')}}
+function prResumen(){
+  var box=$('#pr-res'); if(!box)return; var L=prLeer(), ok=!L.err.length, b=$('#pr-ok'); if(b)b.disabled=!ok;
+  var fc=$('#pr-fcu'); if(fc&&fc.parentNode)fc.parentNode.style.visibility=L.ncu>0&&L.resto>0.009?'':'hidden';
+  var cu=L.cuotas.filter(function(c,i){return !(L.ini>0.009&&i===0)});
+  var txt='';
+  if(ok){
+    txt='<b>'+esc(L.nom)+'</b> por <b>'+bs(L.tot)+'</b>'+(L.prof?' · '+esc(L.prof):'')+
+      '<ul>'+(L.ini>0.009?(PR.planId?'<li>Ya pagó <b>'+bs(L.ini)+'</b> a este plan (sigue a cuenta).</li>':'<li>Hoy deja <b>'+bs(L.ini)+'</b> (después de crear el plan se registra el pago y entra a la caja).</li>'):'')+
+      (cu.length?'<li>El resto, <b>'+bs(L.resto)+'</b>, en <b>'+cu.length+' cuota'+(cu.length===1?'':'s')+' de '+bs(cu[0].monto)+'</b>'+
+        (cu.length>1&&cu[cu.length-1].monto!==cu[0].monto?' (la última de '+bs(cu[cu.length-1].monto)+')':'')+
+        ', una por mes: del '+fmtF(cu[0].fecha)+' al '+fmtF(cu[cu.length-1].fecha)+'.</li>':(L.resto>0.009?'<li>El resto, <b>'+bs(L.resto)+'</b>, lo paga a medida que viene.</li>':'<li>Queda todo pagado hoy.</li>'))+
+      '<li>'+L.etapas.length+' etapa'+(L.etapas.length===1?'':'s')+(function(){var ps=L.etapas.filter(function(e){return e.precio>0}).map(function(e){return e.precio}); return ps.length&&ps.every(function(x){return x===ps[0]})?' ('+ps.length+' de '+bs(ps[0])+')':''})()+': '+esc(L.etapas.length>4?L.etapas.slice(0,2).map(function(e){return e.desc}).join(', ')+' … '+L.etapas[L.etapas.length-1].desc:L.etapas.map(function(e){return e.desc}).join(', '))+'.</li></ul>'}
+  box.className='pr-res'+(ok?' ok':' mal');
+  box.innerHTML=(ok?'<div class="pr-res-t">Así va a quedar</div>'+txt:'<div class="pr-res-t">Falta algo</div><ul>'+L.err.map(function(e){return '<li>'+esc(e)+'</li>'}).join('')+'</ul>')+
+    (L.av.length?'<div class="pr-res-av">'+L.av.map(function(e){return '⚠ '+esc(e)}).join('<br>')+'</div>':'')}
+function guardarPlanRapido(){
+  var nombre=PR.nombre, L=prLeer(); if(L.err.length){toast(L.err[0],1);prResumen();return}
+  if(bloqueaAjeno(nombre))return;
+  var p=pacDe(nombre); p.nombre=String(nombre||'').trim();
+  var ses=L.etapas.map(function(e,i){return {n:i+1,desc:e.desc,precio:e.precio,aparte:false,hecha:false,fecha:'',atencionId:''}});
+  if(PR.planId){
+    var pl=p.planes.filter(function(x){return x.id===PR.planId})[0];
+    if(!pl){toast('Ese plan ya no está',1);return}
+    if(!planEsMio(pl)){noEsTuya();return}
+    if((pl.sesiones||[]).some(function(s){return s.hecha})){toast('Este plan ya tiene sesiones hechas: corregilo con «Más opciones»',1);return}
+    pl.nombre=L.nom; pl.total=L.tot; pl.cuotas=L.cuotas; pl.sesiones=ses; if(!esDoctora())pl.prof=L.prof;
+    savePac(p); toast('Plan corregido ✅'+(PR.cobrado>0.009?' · lo pagado ('+bs(PR.cobrado)+') sigue a cuenta del plan':'')); verPlan(nombre,pl.id); return}
+  var plan=planNormalize({prof:L.prof});
+  plan.nombre=L.nom; plan.fecha=hoyISO(); plan.total=L.tot; plan.notas='';
+  plan.cuotas=L.cuotas;
+  plan.sesiones=ses;
+  p.planes.push(plan); savePac(p);
+  var tomo=tomarPlanEnForm(nombre,plan.id);
+  toast('Plan creado ✅'+(tomo?' · quedó elegido en la atención que estás cargando':''));
+  /* lo que deja hoy: el cobro de siempre (entra a la caja y queda a cuenta de este plan), con el monto ya puesto */
+  if(L.ini>0.009){nuevoAnticipo(nombre,plan.id); var m=$('#an-monto'); if(m)m.value=String(L.ini); var nt=$('#an-nota'); if(nt)nt.value='Inicial del plan '+L.nom; return}
+  if(!tomo&&desdeLaAtencion(nombre)){preguntaSesionHoy(nombre,plan);return}
+  verPlan(nombre,plan.id)}
+/* «Más opciones»: el editor de siempre, con lo que ya se escribió */
+function planRapidoAEditor(){
+  var L=prLeer(), nombre=PR.nombre;
+  if(PR.planId){var pe=planesDe(nombre).filter(function(x){return x.id===PR.planId})[0]; if(pe)return editorPlan(nombre,pe)}
+  editorPlan(nombre,null,{nombre:L.nom,total:L.tot||'',etapas:L.etapas.map(function(e){return {desc:e.desc,cant:1,precio:e.precio}})});
+  if(L.ini>0.009||L.ncu>0){var n=$('#pl-ncuo'); if(n)n.value=String(L.cuotas.length||''); var f=$('#pl-fcuo'); if(f&&L.cuotas[0])f.value=L.cuotas[0].fecha}
+  if(L.prof&&$('#pl-prof'))$('#pl-prof').value=L.prof}
 
 function agregarControl(nombre,id){
   var p=pacDe(nombre), plan=p.planes.filter(function(x){return x.id===id})[0]; if(!plan)return;
@@ -14321,7 +14499,7 @@ var ASIS_AYUDA=[
   {q:'No vino o hay que reprogramar la cita', k:'no vino asistio falto reprogramar cambiar dia cita cancelo mover', v:'cita', f:['#q-lista-dia','#q-dia'],
    p:['En 📅 Agenda elegí el día de la cita.','Tocá «✖ No vino» o «🔁 Reprogramar» y elegí la fecha nueva.','Las citas que ya pasaron sin marcar te las aviso yo.']},
   {q:'¿Cómo armo un plan de tratamiento (por ejemplo, ortodoncia)?', k:'plan tratamiento ortodoncia presupuesto etapas cuotas armar crear brackets', v:'pacientes', f:'#pc-q',
-   p:['Abrí al paciente (👤 Pacientes → buscalo) y tocá «🦷 Planes».','«＋ Crear plan de tratamiento»: elegí una plantilla (por ejemplo Ortodoncia) o uno en blanco.','Ajustá etapas, cantidades e importes. Un control incluido va en 0.','Si paga en cuotas, poné cuántas y cada cuántos días.','Tocá «💾 Guardar plan». Mandarlo por WhatsApp es aparte y opcional.']},
+   p:['Abrí al paciente (👤 Pacientes → buscalo) y tocá «🦷 Planes».','«＋ Crear plan de tratamiento»: escribí el tratamiento (por ejemplo Ortodoncia) y el precio total.','Si hoy deja algo, ponelo en «Hoy deja». El resto: en cuántas cuotas (una por mes) y desde qué fecha.','En ortodoncia, cuántos controles mensuales. Abajo ves cómo queda: cuotas, fechas y etapas.','Tocá «💾 Crear plan». Si dejó plata hoy, se abre el cobro con el monto puesto: marcá cómo pagó y guardá.','¿Etapas con precios distintos? «✏️ Más opciones (etapas a mano)».']},
   {q:'¿Cómo registro la atención de una etapa del plan?', k:'etapa plan control registrar atencion sesion seguimiento ortodoncia marcar', v:'pacientes', f:'#pc-q',
    p:['Abrí el plan (paciente → 🦷 Planes → «Abrir plan»), o en la ficha tocá «✓ Marcar realizada».','Tocá «✓ Marcar realizada» en la sesión que toca.','Elegí quién la hizo, la fecha y la plata que trajo, si trajo.','La sesión queda marcada, con su doctora, y el plan se actualiza solo.']},
   {q:'¿Cómo cargo un paquete (por ejemplo, blanqueamiento de 3 sesiones)?', k:'paquete blanqueamiento sesiones pago adelantado precio cerrado combo promo tres consulta junto', v:'atencion', f:'#srv-list',
@@ -21227,6 +21405,36 @@ try{
     x:'La pauta ahora separa tres cosas: cuándo llegó el paciente (su primera visita), lo que se le atendió (facturado) y cuándo entró la plata (igual que Caja). Un pago de diciembre por una visita de noviembre cuenta en diciembre, y lo adelantado antes de la primera visita va a su primer mes.'});
 })();
 /* ===== fin INFORME SEMANAL Y PREGUNTAS A SONRI ===== */
+/* ===== PLAN COMPACTO (12/2026): un plan largo (ortodoncia de 20 etapas y 19 cuotas) se veía como una pared de
+   botones. Se ven las últimas hechas, las próximas, las vencidas y las que deben; el resto, con «Ver todas». ===== */
+(function(){
+  function plegar(filas,quedan,txt,ancla){
+    var ocultas=filas.filter(function(f){return quedan.indexOf(f)<0}); if(ocultas.length<2)return;
+    ocultas.forEach(function(f){f.classList.add('pl-oculta')});
+    var b=document.createElement('button'); b.type='button'; b.className='btn ghost sm pl-ver-todas';
+    b.textContent='Ver '+txt+' ('+ocultas.length+' más)';
+    b.onclick=function(){ocultas.forEach(function(f){f.classList.remove('pl-oculta')}); b.remove()};
+    ancla.parentNode.insertBefore(b,ancla.nextSibling)}
+  window.mdPlanCompacto=function(){
+    var m=$('#modal'); if(!m)return;
+    var et=[].slice.call(m.querySelectorAll('.pl-fila'));
+    if(et.length>6){
+      var pend=et.filter(function(f){var p=f.querySelector('.pill'); return p&&/pendiente/.test(p.textContent)}),
+          hech=et.filter(function(f){return pend.indexOf(f)<0});
+      var debe=et.filter(function(f){return /Cobrar lo que debe/.test(f.textContent)});
+      plegar(et,hech.slice(-2).concat(pend.slice(0,3),debe),'todas las etapas',et[et.length-1])}
+    var cu=[].slice.call(m.querySelectorAll('.ses'));
+    if(cu.length>6){
+      var imp=cu.filter(function(c){return /venció|pagó /.test(c.textContent)}),
+          sinPagar=cu.filter(function(c){return !c.classList.contains('ok')}), pag=cu.filter(function(c){return c.classList.contains('ok')});
+      plegar(cu,pag.slice(-1).concat(imp,sinPagar.slice(0,3)),'todas las cuotas',cu[cu.length-1])}};
+  if(typeof verPlan==='function'){var _vpc=verPlan; verPlan=function(){var r=_vpc.apply(this,arguments); try{mdPlanCompacto()}catch(e){} return r}}
+  try{var st=document.createElement('style'); st.textContent='.pl-oculta{display:none!important}.pl-ver-todas{margin-top:8px;width:100%}'; document.head.appendChild(st)}catch(e){}
+  if(typeof ASIS_NOVEDADES!=='undefined'){
+    ASIS_NOVEDADES.push({id:'plan-rapido', f:'2026-12-14', t:'🦷 Crear un plan, en un solo paso',
+      x:'«＋ Crear plan de tratamiento» ahora pide solo: tratamiento, precio total, cuánto deja hoy y en cuántas cuotas paga el resto. Abajo te muestro cómo va a quedar (cuotas, fechas y etapas) antes de guardar, y si un número no tiene sentido (305 cuotas, plan sin precio) no te deja. Las etapas a mano siguen en «Más opciones». Al abrir un plan largo se ven solo las próximas etapas y cuotas.', ayuda:/armo un plan de tratamiento/})}
+})();
+/* ===== fin PLAN COMPACTO ===== */
 </script>
 </body>
 </html>

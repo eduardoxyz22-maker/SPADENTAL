@@ -146,7 +146,7 @@ const btn = (T, re) => T.$$('#modal button').find(b => re.test(b.textContent));
   OK('S no se puede subir el total', H({ action: 'pasarAlPlan', token: A.w.SESION.token, pase: { id: otra.id, idem: 'x3', planId: plD.id, servicios: [{ nom: 'x', cant: 1, precio: 5000 }] } }).error === 'sube_total');
 
   // ---------- un paquete de una doctora (no de la clínica) sigue siendo suyo ----------
-  w.nuevoPlan('Paciente Paquete'); await A.tick(5);
+  w.editorPlan('Paciente Paquete', null); await A.tick(5);
   A.setVal('#pl-nom', 'Ortodoncia de Mirna'); if (A.$('#pl-prof')) A.setVal('#pl-prof', 'Dra. Mirna');
   w.PL_ETAPAS = [{ desc: 'Control', cant: 2, precio: 100 }]; w.pintarEtapasEditor(); A.$('#pl-tot').value = '200';
   btn(A, /Guardar plan/).click(); await A.tick(60); close(A);
@@ -156,7 +156,7 @@ const btn = (T, re) => T.$$('#modal button').find(b => re.test(b.textContent));
 
   // ---------- un plan en 0 creado a mano: se reparte ----------
   await cargar(A, { pac: 'Paciente Cero', prof: 'Dra. Mirna', srv: SRV_PAQ, precio: 700, acuenta: 700, metodo: 'Efectivo' });
-  A.click('#btn-planes'); await A.tick(5); btn(A, /Crear plan de tratamiento/).click(); await A.tick(5);
+  A.click('#btn-planes'); await A.tick(5); btn(A, /Crear plan de tratamiento/).click(); await A.tick(5); btn(A, /Más opciones/).click(); await A.tick(5);
   A.setVal('#pl-nom', 'Blanqueo a mano'); w.PL_ETAPAS = [{ desc: 'Sesión', cant: 3, precio: 0 }]; w.pintarEtapasEditor(); A.$('#pl-tot').value = '700'; A.$('#pl-tot').dataset.touched = '1';
   btn(A, /Guardar plan/).click(); await A.tick(40); close(A);
   A.click('#btn-save'); await A.tick(30);

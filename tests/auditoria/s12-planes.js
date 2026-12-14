@@ -23,6 +23,7 @@ const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PASS ' : 'FAIL ') 
   // ---- 1 crear plan de ortodoncia desde la plantilla, sin pagos
   w.verPaciente('Orto Sinpago'); A.$$('#modal button').find(b => /Planes/.test(b.textContent)).click(); await A.tick(5);
   A.$$('#modal button').find(b => /Crear plan de tratamiento/.test(b.textContent)).click(); await A.tick(5);
+  A.$$('#modal button').find(b => /Más opciones/.test(b.textContent)).click(); await A.tick(5);
   const optO = A.$$('#pl-tipo option').find(o => /Ortodoncia/.test(o.textContent));
   OK('1 la plantilla Ortodoncia está disponible', !!optO);
   A.$('#pl-tipo').value = optO.value; A.$('#pl-tipo').dispatchEvent(new A.w.Event('change')); await A.tick(5);
@@ -75,7 +76,7 @@ const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PASS ' : 'FAIL ') 
   OK('6 plan: pagado 2800', w.cobradoPlan(plan('Orto Sinpago', p1.id)) === 2800, w.cobradoPlan(plan('Orto Sinpago', p1.id)));
 
   // ---- 7 plan pagado por adelantado (3 sesiones de 1000)
-  w.nuevoPlan('Orto Adelantado'); A.setVal('#pl-nom', 'Blanqueamiento en 3 sesiones');
+  w.editorPlan('Orto Adelantado', null); A.setVal('#pl-nom', 'Blanqueamiento en 3 sesiones');
   const i0 = A.$('#pl-etapas [data-k="desc"]'); A.setVal(i0, 'Sesión de blanqueamiento'); i0.dispatchEvent(new A.w.Event('input'));
   const c0i = A.$('#pl-etapas [data-k="cant"]'); A.setVal(c0i, '3'); c0i.dispatchEvent(new A.w.Event('input'));
   const p0i = A.$('#pl-etapas [data-k="precio"]'); A.setVal(p0i, '1000'); p0i.dispatchEvent(new A.w.Event('input'));

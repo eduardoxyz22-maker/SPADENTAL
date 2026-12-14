@@ -80,7 +80,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   // 6 plan de ortodoncia desde la ficha: pago al plan y etapa
   await nuevaAt(P, 'E2E Orto'); await ponerSrv(P, await ev(() => CFG.precios[0].nom), 100); await cobrar(P, 100, 'Efectivo');
   await P.click('#btn-save'); await P.waitForTimeout(700); await ev(() => closeModal());
-  await ev(() => verPaciente('E2E Orto')); await boton(P, /🦷 Planes/); await boton(P, /Crear plan de tratamiento/);
+  await ev(() => verPaciente('E2E Orto')); await boton(P, /🦷 Planes/); await boton(P, /Crear plan de tratamiento/); await boton(P, /Más opciones/);
   await ev(() => { var i = plantillasPlan().findIndex(t => t.nombre === 'Ortodoncia'); $('#pl-tipo').value = String(i); aplicarPlantilla(i); PL_ETAPAS.forEach(e => { if (/Instalación/.test(e.desc)) e.precio = 3000; if (/Evaluación/.test(e.desc)) e.precio = 300 }); pintarEtapasEditor(); $('#pl-tot').value = sumaEtapas(); });
   await boton(P, /Guardar plan/); await P.waitForTimeout(400);
   await boton(P, /Pago adelantado o cuota/); await P.fill('#an-monto', '1000'); await ev(() => setRadio('anmet', 'Tarjeta')); await boton(P, /Guardar pago/); await P.waitForTimeout(400);
