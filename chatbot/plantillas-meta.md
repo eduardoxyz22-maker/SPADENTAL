@@ -86,4 +86,6 @@ principio/final). Cambiá una palabra y mandala de nuevo; si le cambiás el **no
 ponerlo igual en el bot (hoja `_Bot`, fila `plantillas`).
 
 **Mientras no estén aprobadas**, el bot en modo Prueba o Encendido anota «no salió · Template name does not
-exist» en ⚙️ Ajustes › Chatbot › Lo último. No pasa nada malo: se manda al otro día.
+exist» en ⚙️ Ajustes › Chatbot › Lo último. No le llega nada al paciente. Los controles y cumpleaños se
+vuelven a intentar al otro día; una cita de mañana que no salió **no** se reintenta (recepción la ve sin
+«ya le avisamos» y la avisa a mano, como siempre). Por eso: primero que Meta apruebe, después «Encendido».

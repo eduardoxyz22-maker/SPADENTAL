@@ -21538,7 +21538,7 @@ try{
   var MODOS=[['apagado','Apagado','No manda nada.'],['simulacion','Simulación','No manda nada: anota acá abajo qué habría mandado. Para probar sin riesgo.'],
     ['prueba','Prueba','Manda como mucho 5 mensajes, todos a TU número de prueba (no a pacientes).'],['real','Encendido','Manda a los pacientes desde la hora elegida. Revisa cada hora hasta las 20, por si agendan una cita para mañana.']];
   var TIPO={cita:'📅 Cita de mañana',control:'🪥 Control',cumple:'🎂 Cumpleaños',mensaje:'💬 Escribió',respuesta:'💬 Contestó',baja:'🚫 Pidió la baja'};
-  var EST={simulado:['info','simulado'],enviado:['lime','enviado'],entregado:['lime','entregado'],leido:['ok','leído'],respondido:['ok','contestó'],error:['bad','no salió'],fallido:['bad','no llegó'],recibido:['info','recibido'],prueba:['info','a tu número'],baja:['warn','no recibe más']};
+  var EST={simulado:['info','simulado'],enviado:['lime','enviado'],entregado:['lime','entregado'],leido:['ok','leído'],respondido:['ok','contestó'],error:['bad','no salió'],fallido:['bad','no llegó'],recibido:['info','recibido'],prueba:['info','a tu número'],enviando:['info','saliendo'],fallo:['bad','no llegó'],omitido:['','para la hora siguiente'],baja:['warn','no recibe más']};
   var ERR={sin_permiso:'Solo la dueña cambia el chatbot 🔐',modo_invalido:'Ese modo no existe',numero_invalido:'El número de prueba no parece un celular (ej. 70012345)',
     falta_numero_prueba:'Para el modo Prueba poné primero tu número de prueba',accion_desconocida:'Falta actualizar el Apps Script del panel para usar el chatbot',
     clave_de_fabrica:'Con la clave de fábrica no se cambia el chatbot: poné tu clave propia en Ajustes'};

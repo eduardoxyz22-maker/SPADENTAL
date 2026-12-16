@@ -41,84 +41,106 @@ function waPlantilla(tel, nombre, idioma, vars, botones) {
 }
 function waTexto(tel, texto) { return waLlamar({ messaging_product: 'whatsapp', to: tel, type: 'text', text: { body: String(texto).slice(0, 1000) } }); }
 
-/* ---------- la corrida del día ---------- */
+/* ---------- la corrida (cada hora) ----------
+   1) Con el candado: calcula quién recibe qué y ANOTA cada envío como «enviando» antes de llamar a Meta.
+   2) Sin el candado (así las respuestas de los pacientes no esperan): manda uno por uno y corrige su fila.
+   Si algo se corta después de que Meta lo aceptó, la fila queda «enviando» y ese aviso no se repite nunca. */
+var BOT_MAX_MS = 270000;   // Apps Script corta a los 6 minutos: a los 4,5 se deja el resto para la hora siguiente
 function botCorrer(opts) {
   opts = opts || {};
-  var cb = botCfgLeer(), hoy = botHoy(), res = { modo: cb.modo, hoy: hoy, candidatos: 0, enviados: 0, simulados: 0, errores: 0, omitidos: 0 };
+  var t0 = Date.now(), cb = botCfgLeer(), hoy = botHoy(), res = { modo: cb.modo, hoy: hoy, candidatos: 0, enviados: 0, simulados: 0, errores: 0, omitidos: 0 };
   if (cb.modo === 'apagado') { res.nota = 'apagado'; return res; }
   var h = botHoraBolivia();
   if (!opts.forzar && (h < BOT_HORAS[0] || h >= BOT_HORAS[1])) { res.nota = 'fuera de horario'; return res; }
   var lock = LockService.getScriptLock(); try { lock.waitLock(25000); } catch (e) { res.nota = 'ocupado'; return res; }
+  var lote = [], ini = 0;
   try {
     var cands = botCandidatos(hoy, cb); res.candidatos = cands.length;
-    /* corre cada hora: lo que ya se intentó HOY en este modo (salió, se simuló o dio error) no se repite hasta mañana,
-       y el tope es por día (cuenta lo de las horas anteriores) */
+    /* lo que ya se intentó HOY en este modo no se repite hasta mañana (lo «omitido» por falta de tiempo sí), y el tope es por día */
     var yaHoy = {}, n = 0;
     botFilasWa().forEach(function (f) {
-      if (f.modo !== cb.modo || botDiaBo(f.ts) !== hoy || !/^(cita|control|cumple)$/.test(f.tipo)) return;
+      if (f.modo !== cb.modo || f.estado === 'omitido' || botDiaBo(f.ts) !== hoy || !/^(cita|control|cumple)$/.test(f.tipo)) return;
       if (!yaHoy[f.clave]) { yaHoy[f.clave] = 1; n++; }
     });
     var tope = cb.modo === 'prueba' ? Math.min(cb.tope, BOT_TOPE_PRUEBA) : cb.tope;
     cands.forEach(function (c) {
-      var plantilla = cb.plantillas[c.tipo];
       if (yaHoy[c.clave]) return;
       if (n >= tope) { res.omitidos++; return; }
-      if (cb.modo === 'simulacion') { botAnotar(c, 'simulacion', 'simulado', plantilla, c.vars, '', 'no se mandó: modo simulación'); res.simulados++; n++; return; }
-      var destino = cb.modo === 'prueba' ? cb.numeroPrueba : c.tel;
-      if (!destino) { botAnotar(c, cb.modo, 'error', plantilla, c.vars, '', 'sin número de prueba'); res.errores++; return; }
-      /* en prueba los botones van marcados: tocar «Confirmo» en tu teléfono no confirma la cita real */
-      /* cada botón lleva la clínica (un mismo número puede servir a las dos) y, en prueba, la marca PRUEBA */
-      var bots = (c.botones || []).map(function (p) { return (cb.modo === 'prueba' ? 'PRUEBA:' : '') + CLINICA_ID + ':' + p; });
-      var r = waPlantilla(destino, plantilla, cb.idioma, c.vars, bots); n++;
-      if (r.ok) {
-        botAnotar(c, cb.modo, cb.modo === 'prueba' ? 'prueba' : 'enviado', plantilla, c.vars, r.id, cb.modo === 'prueba' ? 'mandado a tu número (' + destino + ') en vez de al paciente' : '');
-        res.enviados++;
-        /* la cita queda «avisada» en el panel, así recepción no la vuelve a mandar a mano */
-        if (cb.modo === 'real' && c.tipo === 'cita' && c.citaId) botMarcarCita(c.citaId, { contactado: true, contactadoTs: new Date().toISOString(), avisadaWa: new Date().toISOString() });
-      } else { botAnotar(c, cb.modo, 'error', plantilla, c.vars, '', r.error); res.errores++; }
-      Utilities.sleep(150);
+      n++; lote.push(c);
     });
+    if (cb.modo === 'simulacion') {
+      botAnotarVarias(lote.map(function (c) { return botFila(c, 'simulacion', 'simulado', cb.plantillas[c.tipo], c.vars, '', 'no se mandó: modo simulación'); }));
+      res.simulados = lote.length; return res;
+    }
+    ini = botAnotarVarias(lote.map(function (c) { return botFila(c, cb.modo, 'enviando', cb.plantillas[c.tipo], c.vars, '', cb.modo === 'prueba' ? 'a tu número de prueba' : ''); }));
   } finally { lock.releaseLock(); }
+  var sh = botHojaWa();
+  lote.forEach(function (c, i) {
+    var fila = ini + i, plantilla = cb.plantillas[c.tipo];
+    if (Date.now() - t0 > BOT_MAX_MS || botHoraBolivia() >= BOT_HORAS[1]) {
+      sh.getRange(fila, 7, 1, 1).setValues([['omitido']]); sh.getRange(fila, 13, 1, 1).setValues([['sin tiempo: sale en la hora siguiente']]); res.omitidos++; return;
+    }
+    var destino = cb.modo === 'prueba' ? cb.numeroPrueba : c.tel;
+    if (!destino) { sh.getRange(fila, 7, 1, 1).setValues([['error']]); sh.getRange(fila, 13, 1, 1).setValues([['sin número de prueba']]); res.errores++; return; }
+    /* cada botón lleva la clínica (un mismo número puede servir a las dos) y, en prueba, la marca PRUEBA:
+       tocar «Confirmo» en tu teléfono no confirma la cita real */
+    var bots = (c.botones || []).map(function (p) { return (cb.modo === 'prueba' ? 'PRUEBA:' : '') + CLINICA_ID + ':' + p; });
+    var r; try { r = waPlantilla(destino, plantilla, cb.idioma, c.vars, bots); } catch (e) { r = { ok: false, error: 'sin respuesta de Meta: ' + String(e).slice(0, 150), dudoso: true }; }
+    if (r.ok) {
+      sh.getRange(fila, 7, 1, 1).setValues([[cb.modo === 'prueba' ? 'prueba' : 'enviado']]); sh.getRange(fila, 10, 1, 1).setValues([[r.id]]);
+      res.enviados++;
+    } else if (r.dudoso) {
+      /* no se sabe si llegó: queda «enviando» (no se repite) con el motivo a la vista */
+      sh.getRange(fila, 13, 1, 1).setValues([[r.error]]); res.errores++;
+    } else { sh.getRange(fila, 7, 1, 1).setValues([['error']]); sh.getRange(fila, 13, 1, 1).setValues([[String(r.error).slice(0, 500)]]); res.errores++; }
+    Utilities.sleep(150);
+  });
   return res;
 }
 /* el activador llama a esta cada hora; manda desde la hora elegida en Ajustes (así, cambiar la hora no pide reinstalar,
    y una cita para mañana que se agenda a la tarde también recibe su aviso) */
 function botDiario() { var cb = botCfgLeer(); if (botHoraBolivia() < cb.hora) return { nota: 'todavía no: manda desde las ' + cb.hora }; return botCorrer({}); }
-function botDiaBo(ts) { var d = new Date(ts); return isNaN(d) ? '' : new Date(d.getTime() - 4 * 3600 * 1000).toISOString().slice(0, 10); }
 
-/* cambia campos de una cita sin tocar su plata (como la guarda el panel) */
-function botMarcarCita(id, campos) {
-  var sh = getSheet(), n = sh.getLastRow(); if (n < 2) return false;
-  var ids = sh.getRange(2, 1, n - 1, 1).getValues(), fila = 0;
-  for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(id)) { fila = i + 2; break; }
-  if (!fila) return false;
-  var r = registroDeFila(sh.getRange(fila, 1, 1, COLS.length).getValues()[0]), n2 = JSON.parse(JSON.stringify(r));
-  Object.keys(campos).forEach(function (k) { n2[k] = campos[k]; });
-  var res = doSave(n2, r, { rol: 'admin', prof: '' });
-  return !!(res && res.ok);
+/* una cita, leída de la hoja sin escribir nada (el bot NUNCA escribe en la hoja de atenciones) */
+function botLeerCita(id) {
+  var sh = getSheet(), n = sh.getLastRow(); if (n < 2 || !id) return null;
+  var ids = sh.getRange(2, 1, n - 1, 1).getValues();
+  for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(id)) return registroDeFila(sh.getRange(i + 2, 1, 1, COLS.length).getValues()[0]);
+  return null;
 }
 
 /* ---------- las respuestas de los pacientes (vienen del relé) ---------- */
 function botBandejaPorWamid(wamid) { var f = botFilasWa().filter(function (x) { return x.wamid && x.wamid === wamid; }); return f[f.length - 1] || null; }
+function botBandejaPorClave(prefijo, modo) {
+  var f = botFilasWa().filter(function (x) { return x.clave.indexOf(prefijo) === 0 && x.modo === modo && (BOT_YA_FUE.test(x.estado) || x.estado === 'prueba'); });
+  return f[f.length - 1] || null;
+}
 function botResponderFila(fila, respuesta, estado) {
   var sh = botHojaWa();
   if (estado) sh.getRange(fila, 7, 1, 1).setValues([[estado]]);
   if (respuesta !== null && respuesta !== undefined) sh.getRange(fila, 11, 1, 2).setValues([[respuesta, new Date().toISOString()]]);
 }
 var BOT_ESTADOS_META = { sent: 'enviado', delivered: 'entregado', read: 'leido', failed: 'fallo' };
+var BOT_RX_BAJA = /\b(baja|stop)\b|\bno\s+(me\s+)?(escriban|manden|envien|envíen|molesten)\b|\bdesuscrib/i;
 function botEntrante(meta) {
-  var cb = botCfgLeer(), hechos = [], clin = botClinica();
+  var cb = botCfgLeer(), hechos = [], clin = botClinica(cb), hoy = botHoy();
+  /* solo se le contesta al paciente si el bot está en prueba o encendido (apagado y simulación no mandan nada) */
+  var contestar = function (to, texto) { if (cb.modo === 'prueba' || cb.modo === 'real') waTexto(to, texto); };
+  var cache = CacheService.getScriptCache();
   ((meta && meta.entry) || []).forEach(function (en) { ((en && en.changes) || []).forEach(function (ch) {
     var v = (ch && ch.value) || {};
     /* entregado / leído / falló */
     (v.statuses || []).forEach(function (s) {
       var f = botBandejaPorWamid(s.id); if (!f) return;
-      var est = BOT_ESTADOS_META[s.status]; if (!est || f.estado === 'respondido') return;
-      if (est === 'enviado' && f.estado !== 'prueba') est = f.estado || 'enviado';
-      botResponderFila(f.fila, est === 'fallo' ? ('falló: ' + ((s.errors && s.errors[0] && (s.errors[0].title || s.errors[0].code)) || '')) : null, f.estado === 'prueba' ? null : est);
+      var est = BOT_ESTADOS_META[s.status]; if (!est || f.estado === 'respondido' || f.estado === 'prueba') return;
+      var orden = ['enviando', 'enviado', 'entregado', 'leido'];
+      if (est !== 'fallo' && orden.indexOf(est) <= orden.indexOf(f.estado)) return;   // un aviso atrasado no hace retroceder
+      botResponderFila(f.fila, est === 'fallo' ? ('falló: ' + ((s.errors && s.errors[0] && (s.errors[0].title || s.errors[0].code)) || '')) : null, est);
       hechos.push('estado ' + s.status);
     });
     (v.messages || []).forEach(function (m) {
+      /* Meta a veces manda el mismo aviso dos veces */
+      if (m.id) { if (cache.get('wa:' + m.id)) return; cache.put('wa:' + m.id, '1', 21600); }
       var tel = botTel(m.from), payload = '', texto = '';
       if (m.type === 'button' && m.button) payload = m.button.payload || m.button.text || '';
       else if (m.type === 'interactive' && m.interactive) payload = ((m.interactive.button_reply || {}).id) || '';
@@ -126,37 +148,48 @@ function botEntrante(meta) {
       var orig = m.context && m.context.id ? botBandejaPorWamid(m.context.id) : null;
       var esPrueba = /^PRUEBA:/.test(payload); payload = String(payload).replace(/^PRUEBA:/, '');
       var mc = /^([a-z]+):(.*)$/.exec(payload); if (mc) { if (mc[1] !== CLINICA_ID) return; payload = mc[2]; }
+      var principal = botProp('WA_PRINCIPAL') === 'si';
+      /* BAJA: la anotan las dos clínicas (aunque compartan el número); contesta una sola */
+      if (!payload && texto.length <= 80 && BOT_RX_BAJA.test(texto)) {
+        if (tel && cb.bajas.indexOf(tel) < 0) botAnotar({ clave: 'baja|' + tel, tipo: 'baja', paciente: orig ? orig.paciente : '', tel: tel }, cb.modo, 'baja', '', '', m.id, texto.slice(0, 200));
+        if (orig || principal) contestar(m.from, 'Listo, no le enviaremos más recordatorios automáticos.' + (cb.numeroClinica ? ' Para cualquier consulta escríbanos al ' + cb.numeroClinica + '.' : ''));
+        hechos.push('baja'); return;
+      }
       /* sin botón ni respuesta a un mensaje nuestro (texto suelto): lo atiende solo la clínica «principal» del número */
-      if (!payload && !orig && botProp('WA_PRINCIPAL') !== 'si') return;
+      if (!payload && !orig && !principal) return;
       var partes = String(payload).split('|'), acc = partes[0];
       var nom = orig ? botNombrePila(orig.paciente) : '';
-      if (acc === 'CONF' && partes[1]) {
-        if (!esPrueba) botMarcarCita(partes[1], { confirmadaWa: new Date().toISOString(), contactado: true, contactadoTs: new Date().toISOString() });
-        if (orig) botResponderFila(orig.fila, 'Confirmó ✅', 'respondido');
-        waTexto(m.from, '¡Gracias' + (nom ? ' ' + nom : '') + '! Su cita queda confirmada. Lo esperamos en ' + clin + ' 🦷');
-        hechos.push('confirmó');
-      } else if (acc === 'REPRO' && partes[1]) {
-        if (!esPrueba) botMarcarCita(partes[1], { reprogramarWa: new Date().toISOString(), contactado: false });
-        if (orig) botResponderFila(orig.fila, 'Pidió reprogramar ↺', 'respondido');
-        waTexto(m.from, 'Gracias por avisarnos. En un momento le escribimos' + (cb.numeroClinica ? ' desde el ' + cb.numeroClinica : '') + ' para buscarle otro horario. 🦷');
-        hechos.push('reprogramar');
+      if ((acc === 'CONF' || acc === 'REPRO') && partes[1]) {
+        /* la fila del recordatorio que contestó: la citada, o la última de esa cita */
+        var fila = orig || botBandejaPorClave('cita|' + partes[1] + '|', esPrueba ? 'prueba' : 'real');
+        var cita = esPrueba ? null : botLeerCita(partes[1]);
+        var vigente = esPrueba || (cita && cita.estado === 'Agendada' && (cita.fecha || '') >= hoy && fila && fila.clave === 'cita|' + cita.id + '|' + cita.fecha);
+        if (!nom && cita) nom = botNombrePila(cita.paciente);
+        if (!vigente) {
+          if (fila) botResponderFila(fila.fila, 'Tocó «' + (acc === 'CONF' ? 'Confirmo' : 'Reprogramar') + '» pero la cita ya había cambiado', 'respondido');
+          contestar(m.from, 'Gracias' + (nom ? ' ' + nom : '') + '. Esa cita ya cambió: recepción le escribe' + (cb.numeroClinica ? ' desde el ' + cb.numeroClinica : '') + ' para confirmarle el día y la hora. 🦷');
+          hechos.push('cita cambiada');
+        } else if (acc === 'CONF') {
+          if (fila) botResponderFila(fila.fila, 'Confirmó ✅', 'respondido');
+          contestar(m.from, '¡Gracias' + (nom ? ' ' + nom : '') + '! Su cita queda confirmada. Lo esperamos en ' + clin + ' 🦷');
+          hechos.push('confirmó');
+        } else {
+          if (fila) botResponderFila(fila.fila, 'Pidió reprogramar ↺', 'respondido');
+          contestar(m.from, 'Gracias por avisarnos. En un momento le escribimos' + (cb.numeroClinica ? ' desde el ' + cb.numeroClinica : '') + ' para buscarle otro horario. 🦷');
+          hechos.push('reprogramar');
+        }
       } else if (acc === 'AGENDA') {
         if (orig) botResponderFila(orig.fila, 'Quiere agendar 📅', 'respondido'); else botAnotar({ clave: 'resp|' + m.id, tipo: 'respuesta', paciente: '', tel: tel }, cb.modo, 'respondido', '', '', m.id, 'Quiere agendar');
-        waTexto(m.from, '¡Perfecto! Recepción le escribe' + (cb.numeroClinica ? ' desde el ' + cb.numeroClinica : '') + ' para coordinar el día y la hora. 🦷');
+        contestar(m.from, '¡Perfecto! Recepción le escribe' + (cb.numeroClinica ? ' desde el ' + cb.numeroClinica : '') + ' para coordinar el día y la hora. 🦷');
         hechos.push('agendar');
       } else if (acc === 'NO') {
         if (orig) botResponderFila(orig.fila, 'Ahora no', 'respondido');
         hechos.push('ahora no');
-      } else if (/^\s*(baja|stop|no\s+(me\s+)?(escriban|manden|envien|envíen))\b/i.test(texto)) {
-        var c2 = botCfgLeer(); if (tel && c2.bajas.indexOf(tel) < 0) { c2.bajas.push(tel); botCfgEscribir(c2); }
-        botAnotar({ clave: 'baja|' + tel, tipo: 'baja', paciente: orig ? orig.paciente : '', tel: tel }, cb.modo, 'baja', '', '', m.id, texto.slice(0, 200));
-        waTexto(m.from, 'Listo, no le enviaremos más recordatorios automáticos.' + (cb.numeroClinica ? ' Para cualquier consulta escríbanos al ' + cb.numeroClinica + '.' : ''));
-        hechos.push('baja');
       } else {
         /* cualquier otra cosa: queda anotada para recepción y se le dice adónde escribir (este número es solo de recordatorios) */
         botAnotar({ clave: 'msj|' + m.id, tipo: 'mensaje', paciente: orig ? orig.paciente : '', tel: tel }, cb.modo, 'recibido', '', '', m.id, (texto || payload || m.type || '').slice(0, 400));
-        var ya = botFilasWa().filter(function (f) { return f.tipo === 'mensaje' && f.tel === tel && f.ts.slice(0, 10) === new Date().toISOString().slice(0, 10); }).length;
-        if (ya <= 1) waTexto(m.from, 'Gracias por escribirnos 🙌 Este número es solo para recordatorios.' + (cb.numeroClinica ? ' Para consultas o turnos escríbanos al ' + cb.numeroClinica + '.' : ' Recepción le va a responder por el WhatsApp de la clínica.'));
+        var ya = botFilasWa().filter(function (f) { return f.tipo === 'mensaje' && f.tel === tel && botDiaBo(f.ts) === hoy; }).length;
+        if (ya <= 1) contestar(m.from, 'Gracias por escribirnos 🙌 Este número es solo para recordatorios.' + (cb.numeroClinica ? ' Para consultas o turnos escríbanos al ' + cb.numeroClinica + '.' : ' Recepción le va a responder por el WhatsApp de la clínica.'));
         hechos.push('mensaje');
       }
     });
@@ -183,6 +216,8 @@ doGet = function () { return json({ ok: true, bot: BOT_V }); };
 /* ---------- lo que se ejecuta a mano desde el editor (botón ▶) ---------- */
 /* 1 · una vez: autoriza los permisos y crea el activador (cada hora; manda desde la hora de Ajustes) */
 function instalarBot() {
+  /* sin la zona horaria de Bolivia, las fechas de la planilla se leen corridas un día */
+  if (Session.getScriptTimeZone() !== 'America/La_Paz') { Logger.log('⚠ Falta el manifiesto: Configuración del proyecto › mostrar «appsscript.json» y pegá chatbot/dist/appsscript.json (zona America/La_Paz). No se instaló nada.'); return; }
   var cb = botCfgLeer();
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'botDiario') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('botDiario').timeBased().everyHours(1).create();

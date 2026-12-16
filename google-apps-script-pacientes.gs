@@ -748,6 +748,8 @@ function doList(ses) {
     if (!filas[i][0]) continue;
     out.push(pauta ? registroPauta(registroDeFila(filas[i])) : registroDeFila(filas[i]));
   }
+  /* el chatbot de WhatsApp: qué citas avisó, cuáles confirmaron o pidieron reprogramar (se calcula, no se guarda) */
+  if (!pauta) { try { botMarcarLista(out); } catch (eb) { } }
   return { ok: true, registros: out, cfg: cfg, pacientes: pacs, egresos: egr, cierres: cie };
 }
 /* La pestaña «Pauta» mide por dónde llegan y qué dejan: no necesita notas
@@ -2312,6 +2314,9 @@ function probar() {
 
 
 
+
+
+
 /* =====================================================================
    CHATBOT DE WHATSAPP · lo que ve y decide el panel (16/12/2026)
    Quién recibe qué recordatorio hoy (citas de mañana, controles que tocan,
@@ -2326,7 +2331,12 @@ var BOT_DEF = { modo: 'apagado', numeroPrueba: '', numeroClinica: '', hora: 9, t
   tipos: { cita: true, control: true, cumple: true },
   reglas: { limpieza: true, blanqueamiento: true, orto: false },
   blanqMeses: 12, ventanaDias: 30,
-  plantillas: { cita: 'recordatorio_cita', control: 'control_pendiente', cumple: 'feliz_cumple' }, bajas: [] };
+  plantillas: { cita: 'recordatorio_cita', control: 'control_pendiente', cumple: 'feliz_cumple' },
+  /* lo que el bot necesita de los Ajustes del panel (el proyecto del bot no los tiene): lo copia el panel al abrir el chatbot */
+  panel: { clinica: '', ctrlLimpiezaMeses: 0, ctrlOrtoDias: 0 }, ultimoCambio: '' };
+/* estados de la bandeja que cuentan como «ya se le mandó» (no se repite nunca): «enviando» queda si el envío salió
+   pero no se pudo anotar la respuesta de Meta, y «fallo» es un número que Meta rechazó */
+var BOT_YA_FUE = /^(enviando|enviado|entregado|leido|respondido|fallo)$/;
 var BOT_MODOS = ['apagado', 'simulacion', 'prueba', 'real'];
 function botHoy() { return new Date(Date.now() - 4 * 60 * 60 * 1000).toISOString().slice(0, 10); }
 function botSumaDias(f, n) { var d = new Date(f + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
@@ -2343,7 +2353,21 @@ function botTel(c) {
   return '';
 }
 function botNombrePila(n) { var w = String(n || '').trim().split(/\s+/)[0] || ''; return w ? w.charAt(0).toUpperCase() + w.slice(1).toLowerCase() : ''; }
-function botClinica() { var c = leerCfg() || {}; return (typeof c.clinica === 'string' && c.clinica.trim()) ? c.clinica.trim() : (CLINICA_ID === 'cosmetic' ? 'Cosmetic Dental & Face Center' : 'Ezequiel Spadental'); }
+/* los Ajustes del panel que usa el bot: en el panel, los de siempre; en el proyecto del bot, la copia que dejó el panel en «_Bot» */
+function botEsProyectoBot() { return typeof waLlamar === 'function'; }
+function botPanelCfg(cb) {
+  if (botEsProyectoBot()) { var p = (cb || botCfgLeer()).panel || {}; return { clinica: p.clinica || '', ctrlLimpiezaMeses: p.ctrlLimpiezaMeses || 0, ctrlOrtoDias: p.ctrlOrtoDias || 0 }; }
+  var c = leerCfg() || {};
+  return { clinica: typeof c.clinica === 'string' ? c.clinica.trim() : '', ctrlLimpiezaMeses: Number(c.ctrlLimpiezaMeses) || 0, ctrlOrtoDias: Number(c.ctrlOrtoDias) || 0 };
+}
+/* el panel deja su copia al día (se llama con el candado del panel puesto) */
+function botSincPanel(cb) {
+  if (botEsProyectoBot()) return cb;
+  var p = botPanelCfg(cb);
+  if (JSON.stringify(p) !== JSON.stringify(cb.panel)) { cb.panel = p; botCfgEscribir(cb); }
+  return cb;
+}
+function botClinica(cb) { var n = botPanelCfg(cb).clinica; return n || (CLINICA_ID === 'cosmetic' ? 'Cosmetic Dental & Face Center' : 'Ezequiel Spadental'); }
 
 /* ---------- configuración del bot (hoja «_Bot»: clave · valor) ---------- */
 function botHojaCfg() {
@@ -2355,7 +2379,7 @@ function botCfgLeer() {
   var c = JSON.parse(JSON.stringify(BOT_DEF)), sh = botHojaCfg(), n = sh.getLastRow();
   if (n >= 2) sh.getRange(2, 1, n - 1, 2).getValues().forEach(function (f) {
     var k = String(f[0] || ''); if (!k || !Object.prototype.hasOwnProperty.call(BOT_DEF, k)) return;
-    var v = f[1]; try { v = JSON.parse(String(f[1])); } catch (e) { v = f[1]; }
+    var v = desFormula(f[1]); try { v = JSON.parse(String(v)); } catch (e) { v = desFormula(f[1]); }
     if (typeof BOT_DEF[k] === 'object' && !Array.isArray(BOT_DEF[k])) c[k] = Object.assign({}, BOT_DEF[k], (v && typeof v === 'object') ? v : {});
     else c[k] = v;
   });
@@ -2364,13 +2388,14 @@ function botCfgLeer() {
   c.tope = Math.max(1, Math.min(300, Math.round(Number(c.tope) || 60)));
   c.ventanaDias = Math.max(1, Math.min(90, Math.round(Number(c.ventanaDias) || 30)));
   c.blanqMeses = Math.max(3, Math.min(36, Math.round(Number(c.blanqMeses) || 12)));
-  if (!Array.isArray(c.bajas)) c.bajas = [];
+  /* las bajas son filas de la bandeja (solo se agregan, nunca se pisan) */
+  c.bajas = botFilasWa().filter(function (f) { return f.tipo === 'baja' && f.tel; }).map(function (f) { return f.tel; });
   return c;
 }
 function botCfgEscribir(c) {
   var sh = botHojaCfg(), n = sh.getLastRow();
   if (n >= 2) sh.getRange(2, 1, n - 1, 2).setValues(sh.getRange(2, 1, n - 1, 2).getValues().map(function () { return ['', '']; }));
-  var filas = Object.keys(BOT_DEF).map(function (k) { return [k, JSON.stringify(c[k] === undefined ? BOT_DEF[k] : c[k])]; });
+  var filas = Object.keys(BOT_DEF).map(function (k) { return [k, escFormula(JSON.stringify(c[k] === undefined ? BOT_DEF[k] : c[k]))]; });
   sh.getRange(2, 1, filas.length, 2).setValues(filas);
 }
 /* lo que la dueña cambia desde Ajustes; las bajas (pacientes que pidieron no recibir) no se pisan desde el panel */
@@ -2386,8 +2411,9 @@ function doBotCfg(nuevo, ses) {
   if (nuevo.blanqMeses !== undefined) c.blanqMeses = nuevo.blanqMeses;
   ['tipos', 'reglas'].forEach(function (k) { if (nuevo[k] && typeof nuevo[k] === 'object') Object.keys(BOT_DEF[k]).forEach(function (x) { if (nuevo[k][x] !== undefined) c[k][x] = !!nuevo[k][x]; }); });
   if (c.modo === 'prueba' && !c.numeroPrueba) return { ok: false, error: 'falta_numero_prueba' };
-  botCfgEscribir(c); c = botCfgLeer();
-  botAnotar({ clave: 'cfg|' + new Date().toISOString(), tipo: 'ajuste', paciente: '', tel: '' }, c.modo, 'ajuste', '', '', '', (ses.rol === 'admin' ? 'Dueña' : ses.rol) + ' cambió el bot: modo ' + c.modo);
+  /* el último cambio queda anotado en «_Bot» (la hoja «_WhatsApp» la escribe solo el proyecto del bot) */
+  c.ultimoCambio = new Date().toISOString() + ' · ' + (ses.rol === 'admin' ? 'Dueña' : ses.rol) + ' · modo ' + c.modo;
+  botCfgEscribir(c); c = botSincPanel(botCfgLeer());
   return { ok: true, bot: botCfgPublica(c) };
 }
 function botCfgPublica(c) { var o = JSON.parse(JSON.stringify(c)); o.nBajas = (c.bajas || []).length; delete o.bajas; return o; }
@@ -2401,14 +2427,48 @@ function botHojaWa() {
 function botFilasWa() {
   var sh = botHojaWa(), n = sh.getLastRow(); if (n < 2) return [];
   return sh.getRange(2, 1, n - 1, BOT_COLS_WA.length).getValues().map(function (f, i) {
+    f = filaLeida(f);
     return { fila: i + 2, ts: String(f[0] || ''), clave: String(f[1] || ''), tipo: String(f[2] || ''), paciente: String(f[3] || ''), tel: String(f[4] || ''),
       modo: String(f[5] || ''), estado: String(f[6] || ''), plantilla: String(f[7] || ''), variables: String(f[8] || ''), wamid: String(f[9] || ''),
       respuesta: String(f[10] || ''), respuestaTs: String(f[11] || ''), detalle: String(f[12] || '') };
   });
 }
-function botAnotar(c, modo, estado, plantilla, variables, wamid, detalle) {
-  botHojaWa().appendRow([new Date().toISOString(), c.clave || '', c.tipo || '', c.paciente || '', c.tel || '', modo || '', estado || '', plantilla || '',
-    variables ? JSON.stringify(variables) : '', wamid || '', '', '', String(detalle || '').slice(0, 500)]);
+/* lo que escribe un desconocido nunca entra como fórmula (='…' queda como texto) */
+function botFila(c, modo, estado, plantilla, variables, wamid, detalle) {
+  return filaSegura([new Date().toISOString(), c.clave || '', c.tipo || '', c.paciente || '', c.tel || '', modo || '', estado || '', plantilla || '',
+    variables ? JSON.stringify(variables) : '', wamid || '', '', '', String(detalle || '').slice(0, 500)].map(function (v) { return typeof v === 'string' ? v.replace(/^[+\-@]/, "'$&") : v; }));
+}
+function botAnotar(c, modo, estado, plantilla, variables, wamid, detalle) { botHojaWa().appendRow(botFila(c, modo, estado, plantilla, variables, wamid, detalle)); }
+/* varias filas juntas; devuelve el número de la primera */
+function botAnotarVarias(filas) {
+  if (!filas.length) return 0;
+  var sh = botHojaWa(), ini = sh.getLastRow() + 1;
+  sh.getRange(ini, 1, filas.length, BOT_COLS_WA.length).setValues(filas);
+  return ini;
+}
+function botDiaBo(ts) { var d = new Date(ts); return isNaN(d) ? '' : new Date(d.getTime() - 4 * 3600 * 1000).toISOString().slice(0, 10); }
+
+/* lo que pasó por WhatsApp con cada cita, para el panel (se calcula al listar, NO se guarda en la cita:
+   así el bot nunca escribe en la hoja de atenciones). Solo cuenta lo de la fecha actual de la cita: si
+   recepción la movió, el «confirmó» viejo no vale para la fecha nueva. */
+function botMarcarLista(regs) {
+  var sh = getSpreadsheet().getSheetByName(BOT_HOJA_WA); if (!sh) return;
+  var n = sh.getLastRow(); if (n < 2) return;
+  var desde = Math.max(2, n - 3000), por = {};
+  sh.getRange(desde, 1, n - desde + 1, 12).getValues().forEach(function (f) {
+    f = filaLeida(f);
+    if (String(f[5]) !== 'real' || String(f[2]) !== 'cita') return;
+    var cl = String(f[1] || ''), o = por[cl] = por[cl] || {};
+    var est = String(f[6] || ''), resp = String(f[10] || ''), rts = String(f[11] || '');
+    if (BOT_YA_FUE.test(est) && est !== 'fallo' && !o.avisada) o.avisada = String(f[0] || '');
+    if (/^Confirmó/.test(resp)) o.conf = rts || String(f[0] || ''); else if (/^Pidió reprogramar/.test(resp)) o.repro = rts || String(f[0] || '');
+  });
+  regs.forEach(function (r) {
+    if (!r || !r.id) return;
+    var o = por['cita|' + r.id + '|' + r.fecha] || {};
+    r.avisadaWa = o.avisada || ''; r.confirmadaWa = o.conf || ''; r.reprogramarWa = o.repro || '';
+    if (o.avisada && !r.contactado) { r.contactado = true; r.contactadoTs = r.contactadoTs || o.avisada; }
+  });
 }
 
 /* ---------- quién recibe qué hoy ----------
@@ -2420,14 +2480,14 @@ var BOT_REGLAS = [
   { id: 'orto', rx: /ortodoncia|ligas|bracket|arco/i, label: 'sesión de ortodoncia', dias: function (cfg) { return Number(cfg.ctrlOrtoDias) || 30; } }];
 function botCandidatos(hoy, cb, datos) {
   hoy = hoy || botHoy(); cb = cb || botCfgLeer();
-  var L = datos || doList({ rol: 'admin', prof: '' }), cfg = leerCfg() || {}, regs = L.registros || [], clin = botClinica();
+  var L = datos || doList({ rol: 'admin', prof: '' }), cfg = botPanelCfg(cb), regs = L.registros || [], clin = botClinica(cb);
   var manana = botSumaDias(hoy, 1), bajas = {}, yaFue = {}, out = [];
   (cb.bajas || []).forEach(function (t) { bajas[String(t)] = 1; });
   var telHoy = {};   /* ya le llegó un mensaje hoy (de cualquier tipo): uno por paciente por día */
   botFilasWa().forEach(function (f) {
-    if (f.modo !== 'real' || !/^(enviado|entregado|leido|respondido)$/.test(f.estado)) return;
+    if (f.modo !== 'real' || !BOT_YA_FUE.test(f.estado)) return;
     yaFue[f.clave] = 1;
-    var d = new Date(f.ts); if (!isNaN(d) && new Date(d.getTime() - 4 * 3600 * 1000).toISOString().slice(0, 10) === hoy) telHoy[f.tel] = 1;
+    if (botDiaBo(f.ts) === hoy) telHoy[f.tel] = 1;
   });
   /* por paciente: celular más reciente, próxima cita, último servicio de cada control */
   var pac = {};
@@ -2443,7 +2503,8 @@ function botCandidatos(hoy, cb, datos) {
     BOT_REGLAS.forEach(function (g) { if (g.rx.test(txt) && (r.fecha || '') > (p.ult[g.id] || '')) p.ult[g.id] = r.fecha || ''; });
   });
   (L.pacientes || []).forEach(function (fp) { var k = fClavePac(fp.nombre); if (k && pac[k] && fp.nac) pac[k].nac = fp.nac; });
-  var add = function (c) { if (!c.tel || bajas[c.tel] || yaFue[c.clave] || telHoy[c.tel]) return; out.push(c); };
+  /* a un celular que ya recibió algo hoy solo le puede llegar otra cita (dos familiares con el mismo celular) */
+  var add = function (c) { if (!c.tel || bajas[c.tel] || yaFue[c.clave] || (telHoy[c.tel] && c.tipo !== 'cita')) return; out.push(c); };
   /* 1 · citas de mañana */
   if (cb.tipos.cita) regs.forEach(function (r) {
     if (r.estado !== 'Agendada' || r.fecha !== manana || r.confirmadaWa) return;
@@ -2474,15 +2535,17 @@ function botCandidatos(hoy, cb, datos) {
     if (md !== hoyMd) return;
     add({ tipo: 'cumple', clave: 'cumple|' + k + '|' + hoy.slice(0, 4), paciente: p.nombre, pk: k, tel: p.tel, vars: [botNombrePila(p.nombre), clin], botones: [], prioridad: 3 });
   });
-  /* un mensaje por paciente por día: el más importante */
+  /* un mensaje por paciente por día: el más importante. Por celular también, salvo citas de dos personas distintas */
   out.sort(function (a, b) { return a.prioridad - b.prioridad || String(a.paciente).localeCompare(String(b.paciente)); });
-  var visto = {};
-  return out.filter(function (c) { if (visto[c.tel]) return false; visto[c.tel] = 1; return true; });
+  var vistoP = {}, vistoT = {};
+  return out.filter(function (c) {
+    if (vistoP[c.pk] || (vistoT[c.tel] && c.tipo !== 'cita')) return false;
+    vistoP[c.pk] = 1; vistoT[c.tel] = 1; return true; });
 }
 /* para el panel: la configuración, lo que mandaría hoy y lo último de la bandeja */
 function doBotVer(ses) {
   if (!ses || (ses.rol !== 'admin' && ses.rol !== 'equipo')) return { ok: false, error: 'sin_permiso' };
-  var cb = botCfgLeer(), hoy = botHoy(), cands = botCandidatos(hoy, cb);
+  var cb = botSincPanel(botCfgLeer()), hoy = botHoy(), cands = botCandidatos(hoy, cb);
   var filas = botFilasWa().filter(function (f) { return f.tipo !== 'ajuste'; });
   return { ok: true, bot: botCfgPublica(cb), hoy: hoy, version: BOT_V_PANEL,
     candidatos: cands.slice(0, 300).map(function (c) { return { tipo: c.tipo, paciente: c.paciente, tel: c.tel, vars: c.vars, regla: c.regla || '', clave: c.clave }; }),

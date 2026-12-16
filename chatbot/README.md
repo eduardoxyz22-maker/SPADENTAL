@@ -27,6 +27,11 @@ paciente toca un botón ──► Meta ──► Relé (Cloudflare) ──► Ap
   caído mientras tanto. Por eso el bot es **otro proyecto** que usa la misma planilla.
 - **El token de Meta vive solo en el proyecto del bot** (Propiedades del script). Nunca en el panel, en
   la planilla ni en GitHub.
+- **El bot nunca escribe en la hoja de atenciones** (ni en cobros, ni en citas). Todo lo suyo va a la hoja
+  `_WhatsApp` (que escribe solo él) y el panel, al listar, calcula de ahí qué cita se avisó, confirmó o pidió
+  reprogramar. Así no puede pisar un cobro aunque la recepción esté guardando al mismo tiempo.
+- Antes de llamar a Meta, cada envío queda anotado como «saliendo»: si algo se corta en el medio, ese aviso
+  no se repite nunca (mejor uno de menos que uno repetido).
 - Meta no puede avisarle directo a Apps Script (pide una dirección sin redirecciones y que verifique su
   firma), así que en el medio hay un **relé gratis en Cloudflare** (`worker.js`) que no guarda nada.
 
@@ -85,7 +90,8 @@ Para **Spa** (después lo mismo para Cosmetic con `bot-cos.gs`):
 1. Entrá a **script.google.com › Nuevo proyecto**. Ponele de nombre «Bot WhatsApp · Spa».
 2. Borrá lo que trae `Código.gs` y pegá **todo** `chatbot/dist/bot-spa.gs`. Guardá.
 3. **Configuración del proyecto** (el engranaje) › tildá «Mostrar el archivo de manifiesto» › volvé al
-   editor › abrí `appsscript.json` y reemplazalo por `chatbot/dist/appsscript.json`.
+   editor › abrí `appsscript.json` y reemplazalo por `chatbot/dist/appsscript.json`. **Importante**: pone la
+   zona horaria de Bolivia; sin eso las fechas se leen corridas un día (`instalarBot` no instala si falta).
 4. **Configuración del proyecto › Propiedades del script › Agregar**:
 
    | Propiedad | Valor |
@@ -94,7 +100,7 @@ Para **Spa** (después lo mismo para Cosmetic con `bot-cos.gs`):
    | `WA_TOKEN` | El token del paso 3 |
    | `WA_PHONE_ID` | El Phone number ID del paso 2 |
    | `WA_RELAY_SECRET` | Una palabra larga inventada (la misma va en el relé, paso 6) |
-   | `WA_PRINCIPAL` | `si` **solo en una de las dos clínicas** si comparten el número (es la que contesta los mensajes sueltos). Si cada clínica tiene su número, `si` en las dos. |
+   | `WA_PRINCIPAL` | `si` **solo en una de las dos clínicas** si comparten el número (es la que contesta los mensajes sueltos). Si cada clínica tiene su número, `si` en las dos. La **BAJA** la anotan las dos clínicas igual. |
 
 5. Arriba, elegí la función **`instalarBot`** › **Ejecutar**. Google pide permisos (planilla, conectarse a
    Meta y activadores): **aceptá**. En el registro tiene que decir «Bot instalado…» y «token OK · número OK · secreto del relé OK».
@@ -122,7 +128,9 @@ Para **Spa** (después lo mismo para Cosmetic con `bot-cos.gs`):
 
 ### 7 · Probar sin riesgo, y recién ahí encender
 
-En el panel, como dueña: **⚙️ Ajustes › Pacientes y mensajes › Chatbot de WhatsApp**.
+Antes: publicar la versión nueva del **Apps Script del panel** (trae «Chatbot de WhatsApp» y deja en la hoja
+`_Bot` el nombre de la clínica y los meses de limpieza que el bot usa). Después, en el panel, como dueña:
+**⚙️ Ajustes › Pacientes y mensajes › Chatbot de WhatsApp** (abrirlo una vez ya copia esos Ajustes).
 
 1. **Simulación** (unos días): no manda nada; en «Lo último» queda qué habría mandado y a quién.
    Revisá que tenga sentido (nombres, días, quién recibe).
