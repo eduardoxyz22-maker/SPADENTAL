@@ -74,6 +74,14 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('2b una hora imposible (25:00) no se guarda y avisa cómo escribirla', s.ctx.botCfgLeer().propuesta.horas.join() === '09:30,14:00,16:00' && /09:00, 10:30/.test(await txt(D, '#toast')), await txt(D, '#toast'));
   /* 3 · prueba sin número: no deja */
   await D.evaluate(() => { $('#md-bot-ph').value = '9:30, 14, 16:00'; });
+  /* 2c · feriados y días cerrados */
+  OK('2c la casilla «Sin feriados» viene marcada y se ven los próximos (Navidad)', await D.evaluate(() => $('#md-bot-pf').checked) && /Próximos días sin turno:.*Navidad/.test(await txt(D, '#md-bot')), await txt(D, '#md-bot-pdias'));
+  await D.evaluate(() => { $('#md-bot-pc').value = '24/12, 4/1 al 6/1'; }); await D.click('#md-bot-guardar'); await D.waitForTimeout(1200);
+  OK('2c «24/12, 4/1 al 6/1» se guarda como 4 días cerrados', s.ctx.botCfgLeer().propuesta.cerrados.join() === '2026-12-24,2027-01-04,2027-01-05,2027-01-06', s.ctx.botCfgLeer().propuesta.cerrados);
+  OK('2c y se vuelve a mostrar armado: «24/12/2026, 4/1/2027 al 6/1/2027»', await D.evaluate(() => $('#md-bot-pc').value) === '24/12/2026, 4/1/2027 al 6/1/2027', await D.evaluate(() => $('#md-bot-pc').value));
+  await D.evaluate(() => { $('#md-bot-pc').value = '32/12'; }); await D.click('#md-bot-guardar'); await D.waitForTimeout(1200);
+  OK('2c un día que no existe (32/12) no se guarda y avisa cómo escribirlo', s.ctx.botCfgLeer().propuesta.cerrados.length === 4 && /días cerrados/.test(await txt(D, '#toast')), await txt(D, '#toast'));
+  await D.evaluate(() => { $('#md-bot-pc').value = ''; $('#md-bot-ph').value = '9:30, 14, 16:00'; });
   await D.evaluate(() => { document.querySelector('input[name="md-bot-modo"][value="prueba"]').click(); $('#md-bot-prueba').value = ''; });
   await D.click('#md-bot-guardar'); await D.waitForTimeout(1200);
   OK('3 «Prueba» sin tu número: no se guarda y avisa', s.ctx.botCfgLeer().modo === 'simulacion' && /número de prueba/.test(await txt(D, '#toast')), await txt(D, '#toast'));

@@ -21549,7 +21549,8 @@ try{
   var ERR={sin_permiso:'Solo la dueña cambia el chatbot 🔐',modo_invalido:'Ese modo no existe',numero_invalido:'El número de prueba no parece un celular (ej. 70012345)',
     falta_numero_prueba:'Para el modo Prueba poné primero tu número de prueba',accion_desconocida:'Falta actualizar el Apps Script del panel para usar el chatbot',
     clave_de_fabrica:'Con la clave de fábrica no se cambia el chatbot: poné tu clave propia en Ajustes',
-    hora_invalida:'Una de las horas no se entiende: escribilas así 09:00, 10:30, 15:00',faltan_horarios:'Para proponer turnos marcá al menos un día y una hora'};
+    hora_invalida:'Una de las horas no se entiende: escribilas así 09:00, 10:30, 15:00',faltan_horarios:'Para proponer turnos marcá al menos un día y una hora',
+    fecha_invalida:'Uno de los días cerrados no se entiende: escribilos así 24/12, 31/12/2026, 4/1 al 9/1'};
   var duena=function(){return ROL==='admin'};
   var hora=function(ts){var d=new Date(ts); if(isNaN(d))return ''; var b=new Date(d.getTime()-4*3600*1000).toISOString(); return fmtFcorta(b.slice(0,10))+' '+b.slice(11,16)};
   var cel=function(t){t=String(t||''); return /^591\d{8}$/.test(t)?t.slice(3):t};
@@ -21603,7 +21604,10 @@ try{
             '<div class="grid g3" style="margin-top:8px"><div><label>Horas que ofrece</label><input id="md-bot-ph" value="'+esc((P.horas||[]).join(', '))+'"></div>'+
             '<div><label>El sábado, hasta</label><input id="md-bot-ps" value="'+esc(P.sabadoHasta||'12:00')+'"></div>'+
             '<div><label>Desde cuántos días adelante</label><input id="md-bot-pdd" inputmode="numeric" value="'+esc(P.desdeDias||2)+'"></div></div>'+
-            '<p class="hint" style="margin:6px 0 0">Ofrece solo horas sin ninguna cita (de ninguna doctora), nunca domingo. No sabe de feriados ni vacaciones: si el paciente acepta, <b>recepción confirma</b> al agendarlo.</p>'})()+
+            '<div class="seg lime" style="margin-top:8px"><label><input type="checkbox" id="md-bot-pf"'+(P.feriados!==false?' checked':'')+'><span>Sin feriados (Bolivia y Santa Cruz)</span></label></div>'+
+            '<div style="margin-top:8px"><label>Días cerrados (vacaciones, etc.)</label><input id="md-bot-pc" placeholder="Ej. 24/12, 31/12, 4/1 al 9/1" value="'+esc(cerrTxt(P.cerrados||[]))+'"></div>'+
+            '<p class="hint" style="margin:6px 0 0">Ofrece solo horas sin ninguna cita (de ninguna doctora), nunca domingo'+(P.feriados!==false?' ni feriado':'')+'. Si el paciente acepta, <b>recepción confirma</b> al agendarlo.'+
+            ((b.proxCerrados||[]).length?' Próximos días sin turno: '+b.proxCerrados.slice(0,6).map(function(x){return '<b>'+esc(diaCorto(x.fecha))+'</b> '+esc(x.nombre)}).join(' · ')+'.':'')+'</p>'})()+
         '<div class="row-btn"><button class="btn sm" id="md-bot-guardar">Guardar chatbot</button><button class="btn sec sm" onclick="mdBotCargar()">↻ Actualizar</button></div>'}
     else form='<p class="mini">Solo la dueña cambia el modo. <a href="#" onclick="mdBotCargar();return false">↻ Actualizar</a></p>';
     var cands=D.candidatos||[], hoyTxt=D.domingo?'Hoy es domingo: no manda. El lunes le tocaría':(b.modo==='real'?'Hoy le toca':'Hoy mandaría');
@@ -21619,6 +21623,24 @@ try{
         '<p class="mini">Todavía no mandó nada.</p>');
     el.innerHTML=est+form+lista+bandeja+(BOT.err?'<p class="mini" style="color:var(--clay)">'+esc(BOT.err)+'</p>':'');
     var g=$('#md-bot-guardar'); if(g)g.onclick=guardar}
+  /* días cerrados: «24/12, 31/12/2026, 4/1 al 9/1» ⇄ lista de fechas; sin año = la próxima vez que llega esa fecha */
+  function cerrLeer(t){
+    var hoy=new Date(Date.now()-4*3600e3).toISOString().slice(0,10), out=[], mal=false;
+    function f1(s){var m=String(s).trim().match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/); if(!m)return null;
+      var d=+m[1], me=+m[2], a=m[3]?(+m[3]<100?2000+(+m[3]):+m[3]):+hoy.slice(0,4), iso=function(a){return a+'-'+('0'+me).slice(-2)+'-'+('0'+d).slice(-2)};
+      var x=iso(a); if(!m[3]&&x<hoy)x=iso(a+1);
+      var dt=new Date(x+'T12:00:00Z'); return isNaN(dt)||dt.toISOString().slice(0,10)!==x?null:x}
+    String(t||'').split(/[,;\n]+/).map(function(s){return s.trim()}).filter(Boolean).forEach(function(s){
+      var r=s.split(/\s+(?:al|a|hasta)\s+/i), a=f1(r[0]), b=r.length>1?f1(r[1]):a;
+      if(!a||!b||r.length>2){mal=true; return}
+      if(b<a&&r.length>1&&!/\/\d{2,4}$/.test(r[1].trim())){var y=+b.slice(0,4)+1; b=y+b.slice(4)}
+      for(var x=a,n=0;x<=b&&n<62;n++){out.push(x); var dt=new Date(x+'T12:00:00Z'); dt.setUTCDate(dt.getUTCDate()+1); x=dt.toISOString().slice(0,10)}
+      if(b<a)mal=true});
+    return mal?null:out.filter(function(x,i,l){return l.indexOf(x)===i}).sort()}
+  function cerrTxt(l){
+    var tx=function(x){return +x.slice(8)+'/'+(+x.slice(5,7))+'/'+x.slice(0,4)}, sig=function(x){var dt=new Date(x+'T12:00:00Z'); dt.setUTCDate(dt.getUTCDate()+1); return dt.toISOString().slice(0,10)}, out=[];
+    (l||[]).slice().sort().forEach(function(x){var u=out[out.length-1]; if(u&&sig(u[1])===x)u[1]=x; else out.push([x,x])});
+    return out.map(function(r){return r[0]===r[1]?tx(r[0]):tx(r[0])+' al '+tx(r[1])}).join(', ')}
   function guardar(){
     if(!duena()){toast(ERR.sin_permiso,1); return}
     var sel=document.querySelector('input[name="md-bot-modo"]:checked'), nuevo={modo:sel?sel.value:'apagado',
@@ -21627,7 +21649,9 @@ try{
     if($('#md-bot-pa'))nuevo.propuesta={activa:$('#md-bot-pa').checked,
       dias:mdQ(document,'#md-bot input[data-pd]').filter(function(i){return i.checked}).map(function(i){return +i.getAttribute('data-pd')}),
       horas:$('#md-bot-ph').value.split(/[,;\s]+/).filter(Boolean).map(function(h){return /^\d{1,2}$/.test(h)?h+':00':h}),
-      sabadoHasta:$('#md-bot-ps').value.trim()||'12:00', desdeDias:+$('#md-bot-pdd').value||2};
+      sabadoHasta:$('#md-bot-ps').value.trim()||'12:00', desdeDias:+$('#md-bot-pdd').value||2,
+      feriados:$('#md-bot-pf').checked, cerrados:cerrLeer($('#md-bot-pc').value)};
+    if(nuevo.propuesta&&nuevo.propuesta.cerrados===null){toast(ERR.fecha_invalida,1); return}
     mdQ(document,'#md-bot input[type=checkbox][data-k]').forEach(function(i){nuevo[i.getAttribute('data-k')][i.getAttribute('data-x')]=i.checked});
     var antes=(BOT.datos&&BOT.datos.bot||{}).modo;
     if(nuevo.modo==='real'&&antes!=='real'&&!confirm('¿Encender el chatbot? Desde las '+nuevo.hora+' le escribe a los pacientes de verdad (hoy mismo, si ya pasó esa hora).'))return;

@@ -1441,7 +1441,7 @@ var ANTICIPO_DOCTORAS = true;
    etiqueta se acepta como siempre. */
 /* Qué versión de este archivo está publicada: se ve en «info», sin clave,
    para confirmar que se pegó y se publicó como «Nueva versión». */
-var VERSION_SCRIPT = '2026-12-17-bot';
+var VERSION_SCRIPT = '2026-12-18-bot';
 /* La clave de la pestaña «Pauta» (reportes de publicidad): es de una sola
    persona, la misma en las dos clínicas. Acá está solo su verificador (no la
    clave). No se cambia desde el panel ni la ve la dueña: se cambia acá. Con
@@ -2337,7 +2337,7 @@ var BOT_DEF = { modo: 'apagado', numeroPrueba: '', numeroClinica: '', hora: 9, t
   plantillas: { cita: 'recordatorio_cita', control: 'control_pendiente', cumple: 'feliz_cumple', propuesta: 'propuesta_control' },
   /* limpieza y blanqueamiento: el bot propone un día y una hora libres de la agenda (recepción agenda con un toque).
      Días: 1 lunes … 6 sábado (domingo nunca); el sábado solo hasta «sabadoHasta» */
-  propuesta: { activa: true, dias: [1, 2, 3, 4, 5, 6], horas: ['09:00', '10:00', '11:00', '15:00', '16:00', '17:00'], sabadoHasta: '12:00', desdeDias: 2, hastaDias: 10 },
+  propuesta: { activa: true, feriados: true, cerrados: [], dias: [1, 2, 3, 4, 5, 6], horas: ['09:00', '10:00', '11:00', '15:00', '16:00', '17:00'], sabadoHasta: '12:00', desdeDias: 2, hastaDias: 10 },
   /* lo que el bot necesita de los Ajustes del panel (el proyecto del bot no los tiene): lo copia el panel al abrir el chatbot */
   panel: { clinica: '', ctrlLimpiezaMeses: 0, ctrlOrtoDias: 0, minCita: 30 }, ultimoCambio: '' };
 /* el domingo el bot no le escribe a nadie: la cita del lunes se avisa el sábado (con la fecha exacta) */
@@ -2417,9 +2417,43 @@ function botPropuestaOk(p) {
   var horas = (Array.isArray(p.horas) ? p.horas : d.horas).map(function (h) { var m = botMin(h); return m !== null && m >= 420 && m <= 1200 ? botHHMM(m) : ''; })
     .filter(function (h, i, a) { return h && a.indexOf(h) === i; }).sort().slice(0, 16);
   var sab = botMin(p.sabadoHasta), desde = Math.max(1, Math.min(7, Math.round(Number(p.desdeDias) || d.desdeDias)));
-  return { activa: p.activa !== false, dias: dias.filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(), horas: horas,
+  var cerr = (Array.isArray(p.cerrados) ? p.cerrados : []).map(String).filter(function (f, i, a) { return /^\d{4}-\d{2}-\d{2}$/.test(f) && a.indexOf(f) === i; }).sort().slice(-60);
+  return { activa: p.activa !== false, feriados: p.feriados !== false, cerrados: cerr,
+    dias: dias.filter(function (x, i, a) { return a.indexOf(x) === i; }).sort(), horas: horas,
     sabadoHasta: sab === null ? d.sabadoHasta : botHHMM(sab), desdeDias: desde,
     hastaDias: Math.max(desde + 1, Math.min(21, Math.round(Number(p.hastaDias) || d.hastaDias))) };
+}
+/* ---------- feriados: el bot no propone turnos esos días ----------
+   Bolivia: Año Nuevo, Estado Plurinacional (22/1), Carnaval (lunes y martes), Viernes Santo, Trabajo (1/5), Corpus Christi,
+   Año Nuevo Andino (21/6), Independencia (6/8), Todos Santos (2/11), Navidad; Santa Cruz: 24/9. Si un feriado de fecha fija cae
+   domingo, también se saltea el lunes (por las dudas: un día sin turno propuesto no le hace daño a nadie). Se calculan solos cada año. */
+function botPascua(a) {
+  var b = a % 19, c = Math.floor(a / 100), d = a % 100, e = Math.floor(c / 4), f = c % 4, g = Math.floor((c + 8) / 25), h = Math.floor((c - g + 1) / 3),
+    i = (19 * b + c - e - h + 15) % 30, k = Math.floor(d / 4), l = d % 4, m = (32 + 2 * f + 2 * k - i - l) % 7, n = Math.floor((b + 11 * i + 22 * m) / 451),
+    mes = Math.floor((i + m - 7 * n + 114) / 31), dia = ((i + m - 7 * n + 114) % 31) + 1;
+  return a + '-' + ('0' + mes).slice(-2) + '-' + ('0' + dia).slice(-2);
+}
+function botFeriados(anio) {
+  var o = {}, P = botPascua(anio);
+  [['01-01', 'Año Nuevo'], ['01-22', 'Estado Plurinacional'], ['05-01', 'Día del Trabajo'], ['06-21', 'Año Nuevo Andino'], ['08-06', 'Independencia'],
+   ['09-24', 'Día de Santa Cruz'], ['11-02', 'Todos Santos'], ['12-25', 'Navidad']].forEach(function (x) {
+    var f = anio + '-' + x[0]; o[f] = x[1];
+    if (botDow(f) === 0) o[botSumaDias(f, 1)] = x[1] + ' (pasa al lunes)';
+  });
+  o[botSumaDias(P, -48)] = 'Carnaval'; o[botSumaDias(P, -47)] = 'Carnaval'; o[botSumaDias(P, -2)] = 'Viernes Santo'; o[botSumaDias(P, 60)] = 'Corpus Christi';
+  return o;
+}
+/* ¿ese día la clínica no da turnos? feriado (si está prendido) o un día que la dueña cargó como cerrado (vacaciones) */
+function botCerrado(f, P) {
+  P = P || BOT_DEF.propuesta;
+  if ((P.cerrados || []).indexOf(f) >= 0) return 'Cerrado';
+  return P.feriados === false ? '' : (botFeriados(+f.slice(0, 4))[f] || '');
+}
+/* los próximos días sin turnos (para que la dueña vea en Ajustes qué saltea) */
+function botProxCerrados(P, hoy, dias) {
+  var out = [];
+  for (var i = 0; i <= dias; i++) { var f = botSumaDias(hoy, i), n = botCerrado(f, P); if (n) out.push({ fecha: f, nombre: n }); }
+  return out;
 }
 function botCfgEscribir(c) {
   var sh = botHojaCfg(), n = sh.getLastRow();
@@ -2441,6 +2475,8 @@ function doBotCfg(nuevo, ses) {
   if (nuevo.propuesta && typeof nuevo.propuesta === 'object') {
     var np = Object.assign({}, c.propuesta, nuevo.propuesta);
     if (Array.isArray(nuevo.propuesta.horas) && nuevo.propuesta.horas.some(function (h) { var m = botMin(h); return m === null || m < 420 || m > 1200; })) return { ok: false, error: 'hora_invalida' };
+    if (nuevo.propuesta.cerrados !== undefined && (!Array.isArray(nuevo.propuesta.cerrados) || nuevo.propuesta.cerrados.some(function (f) {
+      return !/^\d{4}-\d{2}-\d{2}$/.test(f) || botSumaDias(f, 0) !== f; }))) return { ok: false, error: 'fecha_invalida' };
     c.propuesta = botPropuestaOk(np);
     if (c.propuesta.activa && (!c.propuesta.dias.length || !c.propuesta.horas.length)) return { ok: false, error: 'faltan_horarios' };
   }
@@ -2451,7 +2487,11 @@ function doBotCfg(nuevo, ses) {
   botCfgEscribir(c); c = botSincPanel(botCfgLeer());
   return { ok: true, bot: botCfgPublica(c) };
 }
-function botCfgPublica(c) { var o = JSON.parse(JSON.stringify(c)); o.nBajas = (c.bajas || []).length; delete o.bajas; delete o.bloqueos; return o; }
+function botCfgPublica(c) {
+  var o = JSON.parse(JSON.stringify(c)); o.nBajas = (c.bajas || []).length; delete o.bajas; delete o.bloqueos;
+  o.proxCerrados = botProxCerrados(c.propuesta, botHoy(), 45);
+  return o;
+}
 
 /* ---------- bandeja de mensajes (hoja «_WhatsApp») ---------- */
 function botHojaWa() {
@@ -2688,7 +2728,7 @@ function botHuecos(hoy, cb, regs, tomados) {
   var sab = botMin(P.sabadoHasta);
   for (var i = P.desdeDias; i <= P.hastaDias; i++) {
     var f = botSumaDias(hoy, i), dw = botDow(f);
-    if (P.dias.indexOf(dw) < 0 || !botEnvia(f)) continue;
+    if (P.dias.indexOf(dw) < 0 || !botEnvia(f) || botCerrado(f, P)) continue;
     P.horas.forEach(function (h) {
       var m = botMin(h); if (m === null || (dw === 6 && sab !== null && m >= sab)) return;
       if ((oc[f] || []).some(function (x) { return x < m + dur && x + dur > m; })) return;
@@ -2701,7 +2741,7 @@ function botHuecos(hoy, cb, regs, tomados) {
 /* ¿sigue libre? (cuando el paciente contesta, horas o días después): que no haya pasado, que no sea domingo, que
    nadie lo haya ocupado en la agenda y que el bot no se lo haya ofrecido a otro que lo aceptó */
 function botTurnoLibre(tu, hoy, cb, regs, salvoFila, modo) {
-  if (!tu || tu.fecha <= hoy || !botEnvia(tu.fecha)) return false;
+  if (!tu || tu.fecha <= hoy || !botEnvia(tu.fecha) || botCerrado(tu.fecha, cb.propuesta)) return false;
   var dur = Math.max(5, Number(botPanelCfg(cb).minCita) || 30), m = botMin(tu.hora), oc = botOcupados(regs)[tu.fecha] || [];
   return m !== null && !oc.some(function (x) { return x < m + dur && x + dur > m; }) && !botTurnosTomados(hoy, modo, salvoFila)[tu.fecha + ' ' + tu.hora];
 }
@@ -2737,7 +2777,7 @@ function doBotVer(ses) {
     candidatos: cands.slice(0, 300).map(function (c) { return { tipo: c.tipo, paciente: c.paciente, tel: c.tel, vars: c.vars, regla: c.regla || '', clave: c.clave, turno: c.turno || null }; }),
     bandeja: filas.filter(function (f) { return f.tipo !== 'ajuste'; }).slice(-200).reverse() };
 }
-var BOT_V_PANEL = '2026-12-17-bot';
+var BOT_V_PANEL = '2026-12-18-bot';
 /* ===== fin CHATBOT · lo que ve el panel ===== */
 
 /* =====================================================================
@@ -2757,7 +2797,7 @@ var BOT_V_PANEL = '2026-12-17-bot';
    Modos (Ajustes del panel): apagado · simulacion (anota, no manda) ·
    prueba (manda todo a TU número) · real (manda a los pacientes).
    ===================================================================== */
-var BOT_V = '2026-12-17-bot';
+var BOT_V = '2026-12-18-bot';
 var WA_API = 'https://graph.facebook.com/v21.0/';
 var BOT_TOPE_PRUEBA = 5;          // en modo prueba, como mucho 5 mensajes por corrida (a tu número)
 var BOT_HORAS = [8, 20];          // nunca manda fuera de 8:00–20:00 de Bolivia

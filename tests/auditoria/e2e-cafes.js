@@ -39,7 +39,7 @@ function nuevo() {
     r = h({ action: 'cafe', token: TP, toques: 10 });
     OK('Pauta mira la tabla pero no suma', r.ok && JSON.stringify(r.cafes) === JSON.stringify({ 'Dra. Prueba': 8, 'Recepción': 4, 'Dueña': 100 }), r);
     OK('Pauta sigue sin poder escribir otra cosa', h({ action: 'save', token: TP, registro: { id: 'x' } }).error === 'sin_permiso');
-    OK('la versión del script cambió (para verificar que se pegó)', h({ action: 'info' }).version === '2026-12-17-bot');
+    OK('la versión del script cambió (para verificar que se pegó)', h({ action: 'info' }).version === '2026-12-18-bot');
   }
 
   /* ---------- el panel ---------- */
