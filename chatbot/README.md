@@ -55,17 +55,24 @@ paciente toca un botón ──► Meta ──► Relé (Cloudflare) ──► Ap
 
 ### 1 · Los números nuevos (uno por clínica)
 
-- **Dos chips**: uno para Spa y otro para Cosmetic, así los pacientes no se mezclan.
+- **Dos números** (chip o **eSIM**, da igual): uno para Spa y otro para Cosmetic, así los pacientes no se mezclan.
 - Ninguno puede estar usando WhatsApp ni WhatsApp Business en un celular (si lo está, borrá esa cuenta primero).
 - Cada uno tiene que poder recibir un SMS o una llamada para el código de verificación.
 
 ### 2 · La app en Meta
 
-1. Usá la **app de Meta que ya tienen** (la del publicador de anuncios, `meta_publisher`):
-   **developers.facebook.com › Mis apps** › esa app › **Agregar producto › WhatsApp**.
-2. **WhatsApp › Configuración de la API › Agregar número de teléfono**, dos veces: el de Spa (nombre visible
-   «Ezequiel Spadental») y el de Cosmetic («Cosmetic Dental & Face Center»), con la verificación por SMS.
+Cada clínica es un negocio distinto en Meta, así que va **una app por clínica**:
+- **Spa** → la app **SPA DENTAL** (negocio «Clinica Dental Ezequiel»).
+- **Cosmetic** → una app nueva (**Crear app › Conectarte con clientes por WhatsApp**, negocio «Cosmetic Dental
+  and Face Center»). La «Conversions API Application» no sirve: es solo de token.
+
+En cada app:
+1. **Casos de uso › Conectar en WhatsApp › Configuración de la API › Generar token de acceso**: crea la cuenta
+   de WhatsApp Business del negocio (con un número de prueba de Meta, que no se usa).
+2. Más abajo, **Agregar número de teléfono**: el número nuevo de esa clínica (nombre visible «Ezequiel
+   Spadental» o «Cosmetic Dental & Face Center»), con la verificación por SMS o llamada.
 3. Anotá el **Identificador del número de teléfono** (Phone number ID) de cada uno: va en el bot de su clínica.
+   El relé necesita la **clave secreta de las dos apps** (`APP_SECRET`).
 4. En **WhatsApp Manager › Configuración de pagos** cargá una tarjeta: Meta cobra por mensaje (ver
    «Costos» abajo).
 
@@ -116,12 +123,12 @@ Para **Spa** (después lo mismo para Cosmetic con `bot-cos.gs`):
    | Nombre | Tipo | Valor |
    |---|---|---|
    | `VERIFY_TOKEN` | Secreto | Otra palabra inventada |
-   | `APP_SECRET` | Secreto | Meta › tu app › Configuración de la app › Básica › **Clave secreta de la app** |
+   | `APP_SECRET` | Secreto | Meta › cada app › Configuración de la app › Básica › **Clave secreta de la app**. Las dos, separadas por coma: `claveSpa,claveCosmetic` |
    | `RELAY_SECRET` | Secreto | La misma palabra que `WA_RELAY_SECRET` |
    | `DESTINOS` | Texto | `{"<Phone ID de Spa>": ["<URL /exec del bot de Spa>"], "<Phone ID de Cosmetic>": ["<URL /exec del bot de Cosmetic>"]}` |
 
 3. Copiá la dirección del Worker (`https://rele-whatsapp.<tu-cuenta>.workers.dev`).
-4. Meta › tu app › **WhatsApp › Configuración › Webhook › Editar**: URL = la del Worker, Token de
+4. Meta › **en cada app** › **WhatsApp › Configuración › Webhook › Editar**: URL = la del Worker, Token de
    verificación = `VERIFY_TOKEN` › Verificar y guardar. Después **Administrar** › suscribí el campo
    **`messages`**.
 5. Si Meta lo pide, pasá la app a modo **Activo** (pide una URL de política de privacidad).

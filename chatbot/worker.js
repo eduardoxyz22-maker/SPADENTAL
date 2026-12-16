@@ -5,7 +5,8 @@
    Meta al instante. No guarda nada.
    Variables del Worker (Settings › Variables, como «Secret» las tres primeras):
      VERIFY_TOKEN   la palabra que pongas también en Meta (Webhook › Verify token)
-     APP_SECRET     Meta › Configuración de la app › Básica › Clave secreta de la app
+     APP_SECRET     Meta › Configuración de la app › Básica › Clave secreta de la app. Una app por clínica:
+                    las dos claves separadas por coma («claveSpa,claveCosmetic»)
      RELAY_SECRET   el mismo valor que WA_RELAY_SECRET en el proyecto del bot
      DESTINOS       {"<phone_number_id>": ["https://script.google.com/macros/s/…/exec", "…"]}
                     (si el número es compartido, las dos direcciones: cada bot toma lo suyo) */
@@ -19,7 +20,10 @@ export default {
     }
     if (req.method !== 'POST') return new Response('no', { status: 405 });
     const cuerpo = await req.text();
-    if (!(await firmaOk(cuerpo, req.headers.get('x-hub-signature-256') || '', env.APP_SECRET))) return new Response('firma', { status: 401 });
+    const firma = req.headers.get('x-hub-signature-256') || '';
+    let vale = false;
+    for (const sec of String(env.APP_SECRET || '').split(',').map(x => x.trim()).filter(Boolean)) if (await firmaOk(cuerpo, firma, sec)) { vale = true; break; }
+    if (!vale) return new Response('firma', { status: 401 });
     let meta = {};
     try { meta = JSON.parse(cuerpo); } catch (e) { return new Response('ok'); }
     let destinos = {};

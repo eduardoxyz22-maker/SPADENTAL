@@ -28,4 +28,14 @@ OK('número que no está en DESTINOS: «ok» pero no se pasa a nadie', r.status 
 const solo = JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: '222' } } }] }] });
 r = await post(solo); await Promise.all(esperas);
 OK('DESTINOS con una sola dirección (texto) también sirve', pasados.length === 1 && pasados[0].u.endsWith('/SOLO/exec'));
+/* una app por clínica: APP_SECRET con las dos claves separadas por coma */
+pasados.length = 0; env.APP_SECRET = 'clave-spa-ficticia, clave-cos-ficticia';
+const deCos = JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: '222' } } }] }] });
+r = await post(deCos, firma(deCos, 'clave-cos-ficticia')); await Promise.all(esperas);
+OK('dos apps: un aviso firmado con la clave de la 2.ª app pasa', r.status === 200 && pasados.length === 1);
+r = await post(deCos, firma(deCos, 'clave-spa-ficticia')); await Promise.all(esperas);
+OK('dos apps: firmado con la clave de la 1.ª también', r.status === 200 && pasados.length === 2);
+r = await post(deCos, firma(deCos, 'clave-spa-ficticia,clave-cos-ficticia')); OK('dos apps: la lista entera como clave no vale', r.status === 401 && pasados.length === 2);
+r = await post(deCos, firma(deCos, '')); OK('dos apps: firma con clave vacía no vale', r.status === 401);
+env.APP_SECRET = ' , '; r = await post(deCos, firma(deCos, ' ')); OK('APP_SECRET vacío: nada pasa', r.status === 401 && pasados.length === 2);
 console.log(fallas ? 'FALLAS ' + fallas : 'TODO OK'); process.exit(fallas ? 1 : 0);
