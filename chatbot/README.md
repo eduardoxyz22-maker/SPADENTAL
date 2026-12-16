@@ -53,21 +53,20 @@ paciente toca un botón ──► Meta ──► Relé (Cloudflare) ──► Ap
 
 > Hacelo en este orden. Hasta el paso 7 **no se le escribe a ningún paciente**.
 
-### 1 · El número nuevo
+### 1 · Los números nuevos (uno por clínica)
 
-- Un chip nuevo (o un número que **no** esté usando WhatsApp ni WhatsApp Business en ningún celular;
-  si lo está, borrá esa cuenta primero).
-- Tiene que poder recibir un SMS o una llamada para el código de verificación.
+- **Dos chips**: uno para Spa y otro para Cosmetic, así los pacientes no se mezclan.
+- Ninguno puede estar usando WhatsApp ni WhatsApp Business en un celular (si lo está, borrá esa cuenta primero).
+- Cada uno tiene que poder recibir un SMS o una llamada para el código de verificación.
 
 ### 2 · La app en Meta
 
-1. Entrá a **developers.facebook.com** con la cuenta que administra el portfolio comercial de la clínica
-   (el mismo de la pauta) › **Mis apps › Crear app** › tipo **Negocio** › conectala al portfolio.
-2. En la app, agregá el producto **WhatsApp**.
-3. **WhatsApp › Configuración de la API › Agregar número de teléfono**: el número nuevo, el nombre
-   visible (por ejemplo «Ezequiel Spadental») y la verificación por SMS.
-4. Anotá el **Identificador del número de teléfono** (Phone number ID). Es un número largo.
-5. En **WhatsApp Manager › Configuración de pagos** cargá una tarjeta: Meta cobra por mensaje (ver
+1. Usá la **app de Meta que ya tienen** (la del publicador de anuncios, `meta_publisher`):
+   **developers.facebook.com › Mis apps** › esa app › **Agregar producto › WhatsApp**.
+2. **WhatsApp › Configuración de la API › Agregar número de teléfono**, dos veces: el de Spa (nombre visible
+   «Ezequiel Spadental») y el de Cosmetic («Cosmetic Dental & Face Center»), con la verificación por SMS.
+3. Anotá el **Identificador del número de teléfono** (Phone number ID) de cada uno: va en el bot de su clínica.
+4. En **WhatsApp Manager › Configuración de pagos** cargá una tarjeta: Meta cobra por mensaje (ver
    «Costos» abajo).
 
 ### 3 · El token permanente
@@ -80,7 +79,8 @@ paciente toca un botón ──► Meta ──► Relé (Cloudflare) ──► Ap
 
 ### 4 · Las plantillas
 
-Cargá las tres de [`plantillas-meta.md`](plantillas-meta.md) en **WhatsApp Manager › Plantillas de
+Las tres de [`plantillas-meta.md`](plantillas-meta.md). Las puede cargar Claude por la API con el token del
+paso 3 (se guarda en un formulario seguro, nunca en el chat), o a mano en **WhatsApp Manager › Plantillas de
 mensajes**. Mientras Meta las revisa, seguí con lo demás.
 
 ### 5 · El proyecto del bot (uno por clínica)
@@ -100,7 +100,7 @@ Para **Spa** (después lo mismo para Cosmetic con `bot-cos.gs`):
    | `WA_TOKEN` | El token del paso 3 |
    | `WA_PHONE_ID` | El Phone number ID del paso 2 |
    | `WA_RELAY_SECRET` | Una palabra larga inventada (la misma va en el relé, paso 6) |
-   | `WA_PRINCIPAL` | `si` **solo en una de las dos clínicas** si comparten el número (es la que contesta los mensajes sueltos). Si cada clínica tiene su número, `si` en las dos. La **BAJA** la anotan las dos clínicas igual. |
+   | `WA_PRINCIPAL` | `si` (cada clínica tiene su número, así que cada una contesta lo suyo) |
 
 5. Arriba, elegí la función **`instalarBot`** › **Ejecutar**. Google pide permisos (planilla, conectarse a
    Meta y activadores): **aceptá**. En el registro tiene que decir «Bot instalado…» y «token OK · número OK · secreto del relé OK».
@@ -118,7 +118,7 @@ Para **Spa** (después lo mismo para Cosmetic con `bot-cos.gs`):
    | `VERIFY_TOKEN` | Secreto | Otra palabra inventada |
    | `APP_SECRET` | Secreto | Meta › tu app › Configuración de la app › Básica › **Clave secreta de la app** |
    | `RELAY_SECRET` | Secreto | La misma palabra que `WA_RELAY_SECRET` |
-   | `DESTINOS` | Texto | `{"<Phone number ID>": ["<URL /exec de Spa>", "<URL /exec de Cosmetic>"]}` |
+   | `DESTINOS` | Texto | `{"<Phone ID de Spa>": ["<URL /exec del bot de Spa>"], "<Phone ID de Cosmetic>": ["<URL /exec del bot de Cosmetic>"]}` |
 
 3. Copiá la dirección del Worker (`https://rele-whatsapp.<tu-cuenta>.workers.dev`).
 4. Meta › tu app › **WhatsApp › Configuración › Webhook › Editar**: URL = la del Worker, Token de

@@ -21532,10 +21532,10 @@ try{
       '(limpieza, blanqueamiento) y <b>cumpleaños</b>. Uno por paciente por día, de 8 a 20, nunca repite y quien escribe BAJA no recibe más. '+
       'Lo que confirman aparece solo en 📅 Citas.</p>'+
       '<div id="md-bot-cuerpo"><p class="mini">Cargando…</p></div>';
-    var ref=$('#md-msj')||(function(){var i=$('#c-indicaciones'); return i&&i.closest('.card')})(), sec=$('#md-aj-msj');
+    var ref=$('#md-rx')||$('#md-msj')||(function(){var i=$('#c-indicaciones'); return i&&i.closest('.card')})(), sec=$('#md-aj-msj');
     if(ref)ref.insertAdjacentElement('afterend',c); else if(sec)sec.appendChild(c); else v.appendChild(c);
     mdQ(document,'#md-aj-indice .md-aj-it').forEach(function(it){
-      var sp=it.querySelector('span'); if(!sp||sp.textContent.trim()!=='Mensajes de WhatsApp'||$('#md-aj-it-bot'))return;
+      var sp=it.querySelector('span'); if(!sp||sp.textContent.trim()!=='Recetas frecuentes'||$('#md-aj-it-bot'))return;
       var nb=document.createElement('button'); nb.type='button'; nb.className='md-aj-it'; nb.id='md-aj-it-bot'; nb.innerHTML='<span>Chatbot de WhatsApp</span>';
       nb.onclick=function(){c.scrollIntoView({behavior:'smooth',block:'start'}); c.classList.remove('md-flash'); void c.offsetWidth; c.classList.add('md-flash')};
       it.insertAdjacentElement('afterend',nb)})}
@@ -21570,12 +21570,12 @@ try{
         '<div class="row-btn"><button class="btn sm" id="md-bot-guardar">Guardar chatbot</button><button class="btn sec sm" onclick="mdBotCargar()">↻ Actualizar</button></div>'}
     else form='<p class="mini">Solo la dueña cambia el modo. <a href="#" onclick="mdBotCargar();return false">↻ Actualizar</a></p>';
     var cands=D.candidatos||[], hoyTxt=b.modo==='real'?'Hoy le toca':'Hoy mandaría';
-    var lista='<h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);margin:18px 0 6px">'+hoyTxt+' ('+cands.length+')</h3>'+
+    var lista='<h3 class="md-aj-sub">'+hoyTxt+' ('+cands.length+')</h3>'+
       (cands.length?'<div class="tw"><table id="md-bot-cands" style="min-width:420px"><tbody>'+cands.slice(0,40).map(function(x){
         return '<tr><td>'+(TIPO[x.tipo]||esc(x.tipo))+'</td><td>'+esc(x.paciente)+'</td><td class="mini">'+esc(cel(x.tel))+'</td><td class="mini">'+esc(x.tipo==='cita'?(x.vars[2]+' · '+x.vars[3]):x.tipo==='control'?(x.vars[2]+' · desde '+x.vars[3]):'')+'</td></tr>'}).join('')+
         '</tbody></table></div>'+(cands.length>40?'<p class="mini">y '+(cands.length-40)+' más</p>':''):'<p class="mini">Nadie por ahora.</p>');
     var band=(D.bandeja||[]).filter(function(f){return f.tipo!=='ajuste'}).slice(0,30);
-    var bandeja='<h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);margin:18px 0 6px">Lo último</h3>'+
+    var bandeja='<h3 class="md-aj-sub">Lo último</h3>'+
       (band.length?'<div class="tw"><table id="md-bot-band" style="min-width:480px"><tbody>'+band.map(function(f){var e=EST[f.estado]||['',f.estado];
         return '<tr><td class="mini">'+esc(hora(f.ts))+'</td><td>'+(TIPO[f.tipo]||esc(f.tipo))+'</td><td>'+esc(f.paciente||cel(f.tel))+'</td><td><span class="pill '+e[0]+'">'+esc(e[1])+'</span>'+
           (f.modo==='prueba'?' <span class="mini">prueba</span>':'')+'</td><td>'+(f.respuesta?'<b>'+esc(f.respuesta)+'</b>':(f.estado==='error'?'<span class="mini">'+esc(f.detalle)+'</span>':''))+'</td></tr>'}).join('')+'</tbody></table></div>':
