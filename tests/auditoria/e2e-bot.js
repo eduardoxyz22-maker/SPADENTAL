@@ -14,7 +14,13 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
 
 /* WhatsApp simulado */
 const enviados = []; let nWa = 0, falla = false;
+/* como Meta: cada plantilla con su cantidad exacta de variables y de botones (si no, error 132000) */
+const PLANT = { recordatorio_cita: [4, 3], control_pendiente: [3, 2], propuesta_control: [5, 3], feliz_cumple: [2, 0] };
+const malArmadas = [];
 const UrlFetchApp = { fetch: (url, o) => { const b = JSON.parse(o.payload); enviados.push({ url, b, auth: o.headers.Authorization });
+  if (b.type === 'template') { const pl = PLANT[b.template.name], cs = b.template.components || [];
+    const nv = (cs.find(c => c.type === 'body') || { parameters: [] }).parameters.length, nb = cs.filter(c => c.type === 'button').length;
+    if (pl && (nv !== pl[0] || nb !== pl[1])) { malArmadas.push(b.template.name + ' ' + nv + '/' + nb); return { getResponseCode: () => 400, getContentText: () => JSON.stringify({ error: { code: 132000, message: 'Number of parameters does not match' } }) }; } }
   if (falla) return { getResponseCode: () => 400, getContentText: () => JSON.stringify({ error: { message: 'Template name does not exist' } }) };
   return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ messages: [{ id: 'wamid.' + (++nWa) }] }) }; } };
 const triggers = [];
@@ -55,9 +61,9 @@ OK('1 citas de mañana: Ana y Dora (Beto sin celular y Carla pasado mañana no)'
 OK('1 controles: Elena (limpieza) y Hugo (blanqueamiento); no Fito (muy vieja), no Gina (tiene cita), no Ivo (orto apagado)', JSON.stringify(por('control')) === JSON.stringify(['Elena Limpieza', 'Hugo Blanqueamiento']), por('control'));
 OK('1 cumpleaños: Juana (Ana también cumple pero ya recibe la de la cita: uno por día)', JSON.stringify(por('cumple')) === JSON.stringify(['Juana Cumple']), por('cumple'));
 const ana = C.find(c => c.citaId === 'c1'), dora = C.find(c => c.citaId === 'c4'), hugo = C.find(c => c.paciente === 'Hugo Blanqueamiento');
-OK('1 la cita de Ana: «Ana», clínica, «jueves 17/12», 15:30, Dra. Shirley y los dos botones', ana && JSON.stringify(ana.vars.slice(0, 1).concat(ana.vars.slice(2))) === JSON.stringify(['Ana', 'jueves 17/12', '15:30 h', 'Dra. Shirley']) && ana.botones.join() === 'CONF|c1,REPRO|c1' && ana.tel === '59170011111', ana);
-OK('1 Dora sin doctora ni hora: «nuestro equipo» y «hora: a confirmar» (Meta no acepta vacíos)', dora && dora.vars[3] === 'a confirmar' && dora.vars[4] === 'nuestro equipo');
-OK('1 el celular «+591 70088888» queda 59170088888', hugo && hugo.tel === '59170088888' && hugo.vars[2] === 'sesión de blanqueamiento' && hugo.vars[3] === '10/12/2025', hugo);
+OK('1 la cita de Ana: «Ana», clínica, «jueves 17/12», 15:30 (sin doctora) y tres botones', ana && JSON.stringify(ana.vars.slice(0, 1).concat(ana.vars.slice(2))) === JSON.stringify(['Ana', 'jueves 17/12', '15:30 h']) && ana.botones.join() === 'CONF|c1,REPRO|c1,RECEP|cita|c1' && ana.tel === '59170011111', ana);
+OK('1 Dora sin hora: «a confirmar» (Meta no acepta vacíos)', dora && dora.vars[3] === 'a confirmar' && dora.vars.length === 4);
+OK('1 el celular «+591 70088888» queda 59170088888 (el control ya no dice la fecha de la última)', hugo && hugo.tel === '59170088888' && hugo.vars[2] === 'sesión de blanqueamiento' && hugo.vars.length === 3, hugo);
 
 /* 2 · apagado: nada */
 let r = s.ctx.botCorrer({});
@@ -84,8 +90,8 @@ enviados.length = 0; setCfg({ modo: 'real' }); r = s.ctx.botCorrer({});
 OK('5 real: 5 enviados, cada uno a su paciente', r.enviados === 5 && enviados.map(e => e.b.to).sort().join() === ['59170011111', '59170044444', '59170055555', '59170088888', '59171011111'].sort().join(), enviados.map(e => e.b.to));
 const c1 = lista().find(x => x.id === 'c1');
 OK('5 la cita de Ana queda «avisada por WhatsApp» en el panel, sin tocar su plata ni lo que marcó recepción', !c1.contactado && !!c1.avisadaWa && c1.acuenta === 0 && c1.estado === 'Agendada', c1);
-const cum = enviados.find(e => e.b.template.name === 'feliz_cumple'), ctl = enviados.find(e => e.b.template.name === 'control_pendiente');
-OK('5 el cumpleaños sin botones; el control con «Quiero agendar / Ahora no»', cum && cum.b.template.components.length === 1 && ctl && ctl.b.template.components.length === 3 && /^spadental|^cosmetic/.test(ctl.b.template.components[1].parameters[0].payload));
+const cum = enviados.find(e => e.b.template.name === 'feliz_cumple'), ctl = enviados.find(e => e.b.template.name === 'propuesta_control');
+OK('5 el cumpleaños sin botones; limpieza/blanqueamiento proponen día y hora («Sí, me sirve / Otro horario / Ahora no»)', cum && cum.b.template.components.length === 1 && ctl && ctl.b.template.components.length === 4 && /^(spadental|cosmetic):SI\|/.test(ctl.b.template.components[1].parameters[0].payload), ctl && ctl.b.template.components);
 OK('5 mandar NO escribe en la hoja de atenciones', hojaAt() === antesReal);
 enviados.length = 0; r = s.ctx.botCorrer({});
 OK('5 otra corrida el mismo día: no repite a nadie', r.enviados === 0 && enviados.length === 0, r);
@@ -222,5 +228,6 @@ OK('12 al abrir el chatbot, el panel deja en «_Bot» los Ajustes que el bot nec
 OK('12 el panel no escribe en la bandeja «_WhatsApp» (es solo del bot)', pg.ctx.botFilasWa().length === 0);
 const srcPanel = require('fs').readFileSync(PANEL_GS, 'utf8');
 OK('12 el Apps Script del panel NO usa UrlFetchApp ni ScriptApp (no pide permisos nuevos)', !/UrlFetchApp|ScriptApp/.test(srcPanel));
+OK('ninguna plantilla salió con variables o botones de más o de menos', malArmadas.length === 0, malArmadas);
 OK('sin salir a la red: todo fue al WhatsApp simulado', enviados.every(e => /^https:\/\/graph\.facebook\.com\//.test(e.url)));
 console.log(fallas ? 'FALLAS ' + fallas : 'TODO OK'); process.exit(fallas ? 1 : 0);

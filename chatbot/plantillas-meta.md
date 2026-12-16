@@ -2,15 +2,17 @@
 
 Meta solo deja que la clínica **escriba primero** con una plantilla aprobada. Se cargan una vez,
 Meta las revisa (de minutos a un día) y el bot las usa con los datos de cada paciente.
-Cargá las tres **en español (es)**, con estos nombres exactos (en minúsculas y con guion bajo):
+Cargá las cuatro **en español (es)**, con estos nombres exactos (en minúsculas y con guion bajo):
 
 | Nombre | Categoría | Para qué |
 |---|---|---|
-| `recordatorio_cita` | **Utilidad** | La cita de mañana, con «Confirmo» / «Reprogramar» |
-| `control_pendiente` | Marketing (Meta suele ponerla ahí) | Le toca la limpieza o el blanqueamiento |
+| `recordatorio_cita` | **Utilidad** | La cita (el día antes; la del lunes, el sábado), con «Confirmo» / «Reprogramar» / «Recepción» |
+| `propuesta_control` | Marketing (Meta suele ponerla ahí) | Le toca limpieza o blanqueamiento: le propone **un día y una hora libres** |
+| `control_pendiente` | Marketing | Lo mismo, pero sin turno (cuando no queda ningún horario libre para proponer) |
 | `feliz_cumple` | Marketing | Saludo de cumpleaños |
 
 Los `{{1}}`, `{{2}}`… los completa el bot. Meta pide un **ejemplo** para cada uno: usá los de la tabla.
+Ningún texto dice «mañana» ni el nombre de la doctora: el día va siempre con fecha («lunes 21/12»).
 
 ---
 
@@ -23,7 +25,6 @@ Hola {{1}} 👋
 Le recordamos su cita en {{2}}:
 📅 {{3}}
 🕐 {{4}}
-🦷 Con {{5}}
 ¿Nos confirma que viene? Toque un botón.
 ```
 
@@ -32,21 +33,48 @@ Le recordamos su cita en {{2}}:
 **Botones** (tipo «Respuesta rápida», en este orden):
 1. `Confirmo`
 2. `Reprogramar`
+3. `Recepción`
 
 | Variable | Qué pone el bot | Ejemplo para Meta |
 |---|---|---|
 | {{1}} | Primer nombre | Ana |
 | {{2}} | Nombre de la clínica (el de Ajustes) | Ezequiel Spadental |
-| {{3}} | Día | jueves 17/12 |
+| {{3}} | Día, con fecha | lunes 21/12 |
 | {{4}} | Hora (o «a confirmar») | 15:30 h |
-| {{5}} | Doctora (o «nuestro equipo») | Dra. Shirley |
 
-## 2 · `control_pendiente` — Marketing
+## 2 · `propuesta_control` — Marketing
 
 **Cuerpo:**
 
 ```
-Hola {{1}} 😊 En {{2}} notamos que ya le toca su {{3}} (la última fue el {{4}}). ¿Quiere que le reservemos un horario?
+Hola {{1}} 😊 En {{2}} ya le toca su {{3}}. Tenemos libre el {{4}} a las {{5}}. ¿Le sirve ese horario?
+```
+
+**Pie de página:** `Responda BAJA si no quiere recibir recordatorios.`
+
+**Botones** (Respuesta rápida, en este orden):
+1. `Sí, me sirve`
+2. `Otro horario`
+3. `Ahora no`
+
+| Variable | Qué pone el bot | Ejemplo para Meta |
+|---|---|---|
+| {{1}} | Primer nombre | Ana |
+| {{2}} | Clínica | Ezequiel Spadental |
+| {{3}} | «limpieza» o «sesión de blanqueamiento» | limpieza |
+| {{4}} | Día, con fecha | martes 22/12 |
+| {{5}} | Hora | 10:00 h |
+
+Qué pasa con cada botón: «Sí, me sirve» → el bot le dice que **recepción le confirma** y aparece en 📅 Citas ›
+«Por responder» con el botón «📅 Agendar» ya completo. «Otro horario» → le manda una lista con los próximos
+horarios libres (y «Que me escriba recepción»). «Ahora no» → no se le insiste.
+
+## 2b · `control_pendiente` — Marketing (sin turno)
+
+**Cuerpo:**
+
+```
+Hola {{1}} 😊 En {{2}} ya le toca su {{3}}. ¿Quiere que le reservemos un horario?
 ```
 
 **Pie de página:** `Responda BAJA si no quiere recibir recordatorios.`
@@ -60,7 +88,6 @@ Hola {{1}} 😊 En {{2}} notamos que ya le toca su {{3}} (la última fue el {{4}
 | {{1}} | Primer nombre | Ana |
 | {{2}} | Clínica | Ezequiel Spadental |
 | {{3}} | «limpieza» o «sesión de blanqueamiento» | limpieza |
-| {{4}} | Fecha de la última | 10/06/2026 |
 
 ## 3 · `feliz_cumple` — Marketing
 

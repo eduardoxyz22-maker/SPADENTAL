@@ -1888,6 +1888,8 @@ body.rol-pauta #md-barra{display:none!important}
 .md-aj-viejo{display:none!important}
 .md-aj-sub{font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);margin:18px 0 6px}
 .md-aj-der{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+/* la columna derecha de Ajustes también usa .md-aj-der: sus tarjetas no pueden ser más anchas que la pantalla (las tablas anchas se deslizan adentro) */
+.md-aj-lay>.md-aj-der>*{min-width:0;max-width:100%}
 @keyframes mdAjAparece{from{opacity:0;transform:scale(.7)}to{opacity:1;transform:none}}
 .md-aj-ok{font-size:11.5px;font-weight:800;color:#1F5E43;background:#DDF3E7;border-radius:999px;padding:3px 8px;white-space:nowrap;animation:mdAjAparece .25s ease both}
 .md-aj-ok[hidden]{display:none}
@@ -21532,16 +21534,22 @@ try{
    (limpieza, blanqueamiento) y cumpleaños. Acá: ⚙️ Ajustes › Pacientes y mensajes › «Chatbot de
    WhatsApp» para ver qué mandaría hoy, qué mandó y qué contestaron; la dueña elige el modo
    (Apagado / Simulación / Prueba / Encendido). En Citas, la cita que confirmó o pidió
-   reprogramar por WhatsApp lo muestra. La doctora no ve nada de esto. */
+   reprogramar por WhatsApp lo muestra. La doctora no ve nada de esto.
+   Fase 1 (17/12/2026): limpieza y blanqueamiento proponen un día y una hora libres; el domingo no
+   manda (la cita del lunes sale el sábado); entiende «confirmo», «no puedo», «ok» y «me duele»; y en
+   📅 Citas aparece «Por responder» con lo que pidieron (recepción agenda con un toque o marca «Listo»). */
 (function(){
   var BOT={datos:null,cargando:false,err:''};
   var MODOS=[['apagado','Apagado','No manda nada.'],['simulacion','Simulación','No manda nada: anota acá abajo qué habría mandado. Para probar sin riesgo.'],
     ['prueba','Prueba','Manda como mucho 5 mensajes, todos a TU número de prueba (no a pacientes).'],['real','Encendido','Manda a los pacientes desde la hora elegida. Revisa cada hora hasta las 20, por si agendan una cita para mañana.']];
-  var TIPO={cita:'📅 Cita de mañana',control:'🪥 Control',cumple:'🎂 Cumpleaños',mensaje:'💬 Escribió',respuesta:'💬 Contestó',baja:'🚫 Pidió la baja'};
-  var EST={simulado:['info','simulado'],enviado:['lime','enviado'],entregado:['lime','entregado'],leido:['ok','leído'],respondido:['ok','contestó'],error:['bad','no salió'],fallido:['bad','no llegó'],recibido:['info','recibido'],prueba:['info','a tu número'],enviando:['info','saliendo'],fallo:['bad','no llegó'],omitido:['','para la hora siguiente'],baja:['warn','no recibe más']};
+  var TIPO={cita:'📅 Cita',control:'🪥 Control',cumple:'🎂 Cumpleaños',mensaje:'💬 Escribió',texto:'💬 Escribió',respuesta:'💬 Contestó',baja:'🚫 Pidió la baja',pregunta:'❓ Le preguntó',lista:'🗓 Le ofreció horarios',bloqueo:'🔕 Sin promociones'};
+  var DIAS=['','Lun','Mar','Mié','Jue','Vie','Sáb'];
+  var diaCorto=function(f){return DOW[parseISO(f).getDay()].slice(0,3).toLowerCase()+' '+fmtF(f).slice(0,5)};
+  var EST={simulado:['info','simulado'],enviado:['lime','enviado'],entregado:['lime','entregado'],leido:['ok','leído'],respondido:['ok','contestó'],error:['bad','no salió'],fallido:['bad','no llegó'],recibido:['info','recibido'],prueba:['info','a tu número'],enviando:['info','saliendo'],fallo:['bad','no llegó'],omitido:['','para la hora siguiente'],baja:['warn','no recibe más'],bloqueo:['warn','solo citas']};
   var ERR={sin_permiso:'Solo la dueña cambia el chatbot 🔐',modo_invalido:'Ese modo no existe',numero_invalido:'El número de prueba no parece un celular (ej. 70012345)',
     falta_numero_prueba:'Para el modo Prueba poné primero tu número de prueba',accion_desconocida:'Falta actualizar el Apps Script del panel para usar el chatbot',
-    clave_de_fabrica:'Con la clave de fábrica no se cambia el chatbot: poné tu clave propia en Ajustes'};
+    clave_de_fabrica:'Con la clave de fábrica no se cambia el chatbot: poné tu clave propia en Ajustes',
+    hora_invalida:'Una de las horas no se entiende: escribilas así 09:00, 10:30, 15:00',faltan_horarios:'Para proponer turnos marcá al menos un día y una hora'};
   var duena=function(){return ROL==='admin'};
   var hora=function(ts){var d=new Date(ts); if(isNaN(d))return ''; var b=new Date(d.getTime()-4*3600*1000).toISOString(); return fmtFcorta(b.slice(0,10))+' '+b.slice(11,16)};
   var cel=function(t){t=String(t||''); return /^591\d{8}$/.test(t)?t.slice(3):t};
@@ -21549,9 +21557,9 @@ try{
     var v=$('#v-config'); if(!v||$('#md-bot'))return;
     var c=document.createElement('div'); c.className='card'; c.id='md-bot';
     c.innerHTML='<h2 class="md-h md-h-verde"><span class="md-h-i" aria-hidden="true">🤖</span>Chatbot de WhatsApp</h2>'+
-      '<p class="hint">Desde el número nuevo de la clínica, solo: <b>citas de mañana</b> (el paciente toca «Confirmo» o «Reprogramar»), <b>controles que tocan</b> '+
-      '(limpieza, blanqueamiento) y <b>cumpleaños</b>. Uno por paciente por día, de 8 a 20, nunca repite y quien escribe BAJA no recibe más. '+
-      'Lo que confirman aparece solo en 📅 Citas.</p>'+
+      '<p class="hint">Desde el número nuevo de la clínica, solo: <b>citas de mañana</b> (el paciente toca «Confirmo», «Reprogramar» o «Recepción»), <b>limpieza y blanqueamiento</b> '+
+      '(le propone un día y una hora libres) y <b>cumpleaños</b>. Uno por paciente por día, de 8 a 20, nunca el domingo (la cita del lunes sale el sábado), nunca repite y quien escribe BAJA no recibe más. '+
+      'Lo que confirman aparece solo en 📅 Citas; lo que hay que contestar, en 📅 Citas › «Por responder».</p>'+
       '<div id="md-bot-cuerpo"><p class="mini">Cargando…</p></div>';
     var ref=$('#md-rx')||$('#md-msj')||(function(){var i=$('#c-indicaciones'); return i&&i.closest('.card')})(), sec=$('#md-aj-msj');
     if(ref)ref.insertAdjacentElement('afterend',c); else if(sec)sec.appendChild(c); else v.appendChild(c);
@@ -21588,12 +21596,20 @@ try{
         [['tipos','cita','📅 Citas de mañana'],['tipos','control','🪥 Controles'],['tipos','cumple','🎂 Cumpleaños'],['reglas','limpieza','Limpieza'],['reglas','blanqueamiento','Blanqueamiento'],['reglas','orto','Ortodoncia']].map(function(x){
           return '<label><input type="checkbox" data-k="'+x[0]+'" data-x="'+x[1]+'"'+(((b[x[0]]||{})[x[1]])?' checked':'')+'><span>'+x[2]+'</span></label>'}).join('')+'</div>'+
         '<p class="hint" style="margin:6px 0 0">Limpieza usa los meses de «Controles automáticos» de arriba. Ortodoncia viene apagada: esos pacientes ya vienen cada mes.</p>'+
+        (function(){var P=b.propuesta||{dias:[],horas:[]};
+          return '<label style="margin-top:10px">Limpieza y blanqueamiento: proponer día y hora</label><div class="seg lime" id="md-bot-pdias">'+
+            '<label><input type="checkbox" id="md-bot-pa"'+(P.activa!==false?' checked':'')+'><span>Proponer turno</span></label>'+
+            [1,2,3,4,5,6].map(function(d){return '<label><input type="checkbox" data-pd="'+d+'"'+((P.dias||[]).indexOf(d)>=0?' checked':'')+'><span>'+DIAS[d]+'</span></label>'}).join('')+'</div>'+
+            '<div class="grid g3" style="margin-top:8px"><div><label>Horas que ofrece</label><input id="md-bot-ph" value="'+esc((P.horas||[]).join(', '))+'"></div>'+
+            '<div><label>El sábado, hasta</label><input id="md-bot-ps" value="'+esc(P.sabadoHasta||'12:00')+'"></div>'+
+            '<div><label>Desde cuántos días adelante</label><input id="md-bot-pdd" inputmode="numeric" value="'+esc(P.desdeDias||2)+'"></div></div>'+
+            '<p class="hint" style="margin:6px 0 0">Ofrece solo horas sin ninguna cita (de ninguna doctora), nunca domingo. No sabe de feriados ni vacaciones: si el paciente acepta, <b>recepción confirma</b> al agendarlo.</p>'})()+
         '<div class="row-btn"><button class="btn sm" id="md-bot-guardar">Guardar chatbot</button><button class="btn sec sm" onclick="mdBotCargar()">↻ Actualizar</button></div>'}
     else form='<p class="mini">Solo la dueña cambia el modo. <a href="#" onclick="mdBotCargar();return false">↻ Actualizar</a></p>';
-    var cands=D.candidatos||[], hoyTxt=b.modo==='real'?'Hoy le toca':'Hoy mandaría';
+    var cands=D.candidatos||[], hoyTxt=D.domingo?'Hoy es domingo: no manda. El lunes le tocaría':(b.modo==='real'?'Hoy le toca':'Hoy mandaría');
     var lista='<h3 class="md-aj-sub">'+hoyTxt+' ('+cands.length+')</h3>'+
       (cands.length?'<div class="tw"><table id="md-bot-cands" style="min-width:420px"><tbody>'+cands.slice(0,40).map(function(x){
-        return '<tr><td>'+(TIPO[x.tipo]||esc(x.tipo))+'</td><td>'+esc(x.paciente)+'</td><td class="mini">'+esc(cel(x.tel))+'</td><td class="mini">'+esc(x.tipo==='cita'?(x.vars[2]+' · '+x.vars[3]):x.tipo==='control'?(x.vars[2]+' · desde '+x.vars[3]):'')+'</td></tr>'}).join('')+
+        return '<tr><td>'+(TIPO[x.tipo]||esc(x.tipo))+'</td><td>'+esc(x.paciente)+'</td><td class="mini">'+esc(cel(x.tel))+'</td><td class="mini">'+esc(x.tipo==='cita'?(x.vars[2]+' · '+x.vars[3]):x.tipo==='control'?(x.vars[2]+(x.turno?' · propone '+diaCorto(x.turno.fecha)+' '+x.turno.hora:'')):'')+'</td></tr>'}).join('')+
         '</tbody></table></div>'+(cands.length>40?'<p class="mini">y '+(cands.length-40)+' más</p>':''):'<p class="mini">Nadie por ahora.</p>');
     var band=(D.bandeja||[]).filter(function(f){return f.tipo!=='ajuste'}).slice(0,30);
     var bandeja='<h3 class="md-aj-sub">Lo último</h3>'+
@@ -21608,6 +21624,10 @@ try{
     var sel=document.querySelector('input[name="md-bot-modo"]:checked'), nuevo={modo:sel?sel.value:'apagado',
       numeroPrueba:$('#md-bot-prueba').value.trim(), numeroClinica:$('#md-bot-clinica').value.trim(),
       hora:+$('#md-bot-hora').value||9, tope:+$('#md-bot-tope').value||60, blanqMeses:+$('#md-bot-blanq').value||12, tipos:{}, reglas:{}};
+    if($('#md-bot-pa'))nuevo.propuesta={activa:$('#md-bot-pa').checked,
+      dias:mdQ(document,'#md-bot input[data-pd]').filter(function(i){return i.checked}).map(function(i){return +i.getAttribute('data-pd')}),
+      horas:$('#md-bot-ph').value.split(/[,;\s]+/).filter(Boolean).map(function(h){return /^\d{1,2}$/.test(h)?h+':00':h}),
+      sabadoHasta:$('#md-bot-ps').value.trim()||'12:00', desdeDias:+$('#md-bot-pdd').value||2};
     mdQ(document,'#md-bot input[type=checkbox][data-k]').forEach(function(i){nuevo[i.getAttribute('data-k')][i.getAttribute('data-x')]=i.checked});
     var antes=(BOT.datos&&BOT.datos.bot||{}).modo;
     if(nuevo.modo==='real'&&antes!=='real'&&!confirm('¿Encender el chatbot? Desde las '+nuevo.hora+' le escribe a los pacientes de verdad (hoy mismo, si ya pasó esa hora).'))return;
@@ -21628,13 +21648,76 @@ try{
       if(!p)return h;
       var marca='<span class="pill warn">⏳ falta marcar si vino</span>', i=h.indexOf(marca);
       return i<0?h:h.slice(0,i+marca.length)+' · '+p+h.slice(i+marca.length)}catch(e){return h}}}
-  var _show=show; show=function(v){var r=_show.apply(this,arguments); try{if(v==='config'){montar(); visible(); pintar(); mdBotCargar()}}catch(e){} return r};
-  try{montar(); visible()}catch(e){if(window.console)console.error('chatbot',e)}
+  /* ---------- 📅 Citas › «Por responder»: lo que pidieron por WhatsApp (lo calcula el servidor al listar) ---------- */
+  var WA_PEND=null;
+  var PI={urgente:['🚨','Urgente','bad'],repro:['↺','Pidió reprogramar','warn'],turno:['📅','Aceptó un turno','ok'],agendar:['📅','Quiere agendar','info'],
+    recep:['💬','Quiere hablar con recepción','info'],mensaje:['💬','Escribió','info'],numero:['⚠️','No le llega el WhatsApp','warn']};
+  var REGLA={limpieza:'limpieza',blanqueamiento:'blanqueamiento',orto:'ortodoncia'};
+  var nomK=function(n){return String(n||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ')};
+  /* lo que recepción ya hizo en este aparato se va enseguida (el servidor lo confirma en la próxima lectura) */
+  function resuelto(p){
+    if(p.tipo==='turno'||p.tipo==='agendar')return DATA.some(function(r){return r.estado==='Agendada'&&(r.fecha||'')>=hoyISO()&&nomK(r.paciente)===nomK(p.paciente)&&String(r.ts||'')>String(p.ts||'')});
+    if((p.tipo==='repro'||p.tipo==='recep')&&p.citaId){var r=DATA.filter(function(x){return x.id===p.citaId})[0];
+      return !r||r.fecha!==p.fecha||r.estado!=='Agendada'||(r.contactado&&String(r.contactadoTs||'')>String(p.ts||''))}
+    return false}
+  function pendMontar(){var v=$('#v-cita'); if(!v||$('#md-wapend'))return;
+    var c=document.createElement('div'); c.className='card'; c.id='md-wapend'; c.style.display='none';
+    var ref=$('#q-vencidas'); if(ref)ref.insertAdjacentElement('afterend',c); else v.insertBefore(c,v.firstChild)}
+  window.mdWaPendPintar=function(){
+    var c=$('#md-wapend'); if(!c)return;
+    var L=(WA_PEND||[]).filter(function(p){return !resuelto(p)});
+    if(esDoctora()||ROL==='pauta'||!L.length){c.style.display='none'; c.innerHTML=''; return}
+    c.style.display='';
+    c.innerHTML='<h2 class="md-h">💬 Por responder <span class="pill warn" id="md-wp-n">'+L.length+'</span></h2>'+
+      '<p class="hint">Lo que pidieron por el WhatsApp del bot. Se va solo cuando agendás la cita o la marcás como contactada; lo demás, con «Listo».</p>'+
+      '<div class="md-wp-l">'+L.slice(0,25).map(function(p){var t=PI[p.tipo]||['💬',p.tipo,'info'], sub='', i=WA_PEND.indexOf(p), nom=String(p.paciente||'').trim()||cel(p.tel);
+        if(p.tipo==='turno'&&p.turno)sub='Para el <b>'+esc(DOW[parseISO(p.turno.fecha).getDay()].toLowerCase()+' '+fmtF(p.turno.fecha).slice(0,5)+' a las '+p.turno.hora)+'</b>'+(REGLA[p.regla]?' · '+REGLA[p.regla]:'')+'. '+
+          (p.ocupado?'<b style="color:var(--clay)">⚠ Esa hora ya la ocupó otra cita: ofrecele otra.</b>':'Agendalo y confirmale.');
+        else if(p.tipo==='agendar')sub=(REGLA[p.regla]?'Le toca '+REGLA[p.regla]+'. ':'')+(/ya pasó/.test(p.texto||'')?esc(p.texto)+'. ':'')+'Escribile para darle día y hora.';
+        else if(p.tipo==='repro')sub='Cita del '+esc(fmtF(p.fecha).slice(0,5))+'. Llamala o escribile para moverla.';
+        else if(p.tipo==='recep')sub=(p.fecha?'Cita del '+esc(fmtF(p.fecha).slice(0,5))+'. ':'')+'Escribile.';
+        else if(p.tipo==='numero')sub='El celular '+esc(cel(p.tel))+' no tiene WhatsApp o está mal: revisalo en su ficha.';
+        else if(p.texto)sub='«'+esc(String(p.texto).slice(0,160))+'»';
+        var saludo='Hola '+(String(p.paciente||'').trim().split(/\s+/)[0]||'')+' 👋 ';
+        return '<div class="md-wp-it" data-k="'+esc(p.k)+'"><div class="md-wp-i" aria-hidden="true">'+t[0]+'</div><div class="md-wp-c">'+
+          '<div><b>'+esc(nom)+'</b> <span class="pill '+t[2]+'">'+esc(t[1])+'</span> <span class="mini">'+esc(hora(p.ts))+'</span></div>'+
+          '<div class="mini">'+sub+'</div><div class="md-wp-b">'+
+          ((p.tipo==='turno'||p.tipo==='agendar')?'<button type="button" class="btn sm" onclick="mdWaPendAgendar('+i+')">📅 Agendar'+(p.turno?' '+esc(p.turno.hora):'')+'</button>':'')+
+          (p.tipo!=='numero'&&p.tel?'<a class="btn sec sm" target="_blank" rel="noopener" href="'+esc(waLink(cel(p.tel),saludo))+'">WhatsApp</a>':'')+
+          '<button type="button" class="btn sec sm" onclick="mdWaPendListo('+i+')">✓ Listo</button></div></div></div>'}).join('')+'</div>'+
+      (L.length>25?'<p class="mini">y '+(L.length-25)+' más</p>':'')};
+  window.mdWaPendAgendar=function(i){var p=(WA_PEND||[])[i]; if(!p)return;
+    if(typeof mdAgendarAbrir==='function')mdAgendarAbrir();
+    var set=function(id,v){var el=$(id); if(!el||v===undefined||v===null)return; el.value=v; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}))};
+    set('#q-paciente',String(p.paciente||'').trim()); if(p.tel&&!$('#q-cel').value)set('#q-cel',cel(p.tel));
+    if(p.turno){set('#q-fecha',p.turno.fecha); set('#q-hora',p.turno.hora)}
+    if(REGLA[p.regla]&&$('#q-motivo')&&!$('#q-motivo').value)set('#q-motivo',REGLA[p.regla].charAt(0).toUpperCase()+REGLA[p.regla].slice(1))};
+  window.mdWaPendListo=function(i){var p=(WA_PEND||[])[i]; if(!p)return;
+    if(!CONNECTED){toast('Sin conexión: probá en un rato',1); return}
+    api('botListo',null,undefined,undefined,{clave:p.k}).then(function(r){
+      if(r&&r.ok){WA_PEND=WA_PEND.filter(function(x){return x.k!==p.k}); mdWaPendPintar(); toast('Listo ✅')}
+      else toast(ERR[r&&r.error]||'No se pudo marcar',1)},function(){toast('Sin conexión: probá en un rato',1)})};
+  /* el servidor manda «Por responder» con la lista de atenciones */
+  if(typeof api==='function'){var _api=api; api=function(a){var pr=_api.apply(this,arguments);
+    if(a==='list'&&pr&&pr.then)pr.then(function(r){try{if(r&&r.ok&&Array.isArray(r.waPend)){WA_PEND=r.waPend; pendMontar(); mdWaPendPintar()}}catch(e){}},function(){});
+    return pr}}
+  (function(){var st=document.createElement('style'); st.textContent=
+    '.md-wp-it{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.md-wp-it:first-child{border-top:0}'+
+    '.md-wp-i{font-size:20px;line-height:1.3;width:26px;text-align:center}.md-wp-c{flex:1;min-width:0}.md-wp-c .mini{margin-top:2px}'+
+    '.md-wp-b{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.md-wp-b .btn{text-decoration:none}';
+    document.head.appendChild(st)})();
+  var _show=show; show=function(v){var r=_show.apply(this,arguments); try{if(v==='config'){montar(); visible(); pintar(); mdBotCargar()} if(v==='cita'){pendMontar(); mdWaPendPintar()}}catch(e){} return r};
+  try{montar(); visible(); pendMontar()}catch(e){if(window.console)console.error('chatbot',e)}
   if(typeof ASIS_NOVEDADES!=='undefined'){
     ASIS_NOVEDADES.push({id:'chatbot-wa', f:'2026-12-16', t:'🤖 Chatbot de WhatsApp',
       x:'En ⚙️ Ajustes › «Chatbot de WhatsApp» ves a quién le escribiría hoy (citas de mañana, controles y cumpleaños), qué mandó y qué contestaron. Viene apagado: primero se prueba en «Simulación». Cuando un paciente toca «Confirmo», en 📅 Citas aparece «✅ confirmó por WhatsApp».',
+      si:function(){return !esDoctora()}});
+    ASIS_NOVEDADES.push({id:'chatbot-fase1', f:'2026-12-17', t:'💬 «Por responder» en Citas',
+      x:'El chatbot ahora le propone a cada paciente de limpieza o blanqueamiento un día y una hora libres. Si dice «Sí, me sirve», en 📅 Citas › «Por responder» aparece con el botón «📅 Agendar» ya completado: revisás y guardás. Ahí también ves quién pidió reprogramar, quién escribió algo y lo urgente (🚨 dolor, sangrado). Lo que ya resolviste por otro lado lo cerrás con «✓ Listo». El domingo el bot no escribe: la cita del lunes se avisa el sábado.',
       si:function(){return !esDoctora()}})}
   if(typeof ASIS_AYUDA!=='undefined'){
+    ASIS_AYUDA.push({q:'¿Qué es «Por responder» en Citas?', k:'por responder whatsapp bot agendar turno propuesta urgente reprogramar listo pendiente contestar', v:'cita', f:'#md-wapend',
+      p:['Entrá a 📅 Citas: arriba aparece «💬 Por responder» cuando hay algo (si no hay nada, no se ve).','«Aceptó un turno»: tocá «📅 Agendar», revisá la hora y guardá. Sale sola de la lista.','«Pidió reprogramar», «Quiere agendar» o «Escribió»: tocá «WhatsApp» para escribirle desde el número de la clínica.','🚨 Urgente va primero: llamá al paciente. Cuando ya está resuelto, tocá «✓ Listo».']});
     ASIS_AYUDA.push({q:'¿Cómo funciona el chatbot de WhatsApp?', k:'chatbot bot whatsapp automatico recordatorio mensaje confirmar reprogramar simulacion prueba encender baja', v:'config', f:'#md-bot',
       p:['Entrá a ⚙️ Ajustes › Pacientes y mensajes › «Chatbot de WhatsApp».','«Simulación» no manda nada: anota abajo qué habría mandado. «Prueba» manda solo a tu número.','Cuando esté todo bien, la dueña elige «Encendido» y lo guarda.','Lo que contestan aparece en «Lo último» y en 📅 Citas (✅ confirmó o ↺ pidió reprogramar).']})}
 })();

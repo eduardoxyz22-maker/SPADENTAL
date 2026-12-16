@@ -7,7 +7,8 @@ cd "$(dirname "$0")"
 MARCA='CHATBOT DE WHATSAPP · lo que ve y decide el panel'
 for f in ../google-apps-script-pacientes.gs ../cosmetic/google-apps-script-pacientes.gs; do
   n=$(grep -n "$MARCA" "$f" | head -1 | cut -d: -f1)
-  if [ -n "$n" ]; then head -n $((n - 2)) "$f" > "$f.tmp"; else cp "$f" "$f.tmp"; fi
+  # se corta antes del bloque y se sacan las líneas en blanco del final (así correrlo dos veces no cambia nada)
+  if [ -n "$n" ]; then head -n $((n - 2)) "$f"; else cat "$f"; fi | awk 'NF{for(;b>0;b--)print "";print;next}{b++}' > "$f.tmp"
   cat bot-panel.gs >> "$f.tmp" && mv "$f.tmp" "$f"
 done
 mkdir -p dist

@@ -27,6 +27,12 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   sv({ id: 'bc4', fecha: '2026-12-17', hora: '12:00', paciente: 'Flor Ficticia Avisada', celular: '70066666', estado: 'Agendada' });
   an({ clave: 'cita|bc4|2026-12-17', tipo: 'cita', paciente: 'Flor Ficticia Avisada', tel: '59170066666' }, 'real', 'leido');
   s.ctx.botAnotar({ clave: 'x', tipo: 'control', paciente: 'Eva Ficticia Error', tel: '59170055555' }, 'real', 'error', 'control_pendiente', [], '', 'Template name does not exist');
+  /* fase 1: un turno aceptado y una urgencia, para «Por responder» */
+  const resp1 = (t) => { const f = s.ctx.botFilasWa().pop(); s.ctx.botHojaWa().getRange(f.fila, 11, 1, 2).setValues([[t, '2026-12-16T13:20:00Z']]); };
+  s.ctx.botAnotar({ clave: 'control|gabi ficticia turno|limpieza|2026-06-01', tipo: 'control', paciente: 'Gabi Ficticia Turno', tel: '59170088888' }, 'real', 'respondido', 'propuesta_control', ['Gabi'], 'wamid.g', 'turno 2026-12-18 10:00');
+  resp1('Aceptó el turno viernes 18/12 · 10:00 📅');
+  s.ctx.botAnotar({ clave: 'msj|u1', tipo: 'mensaje', paciente: 'Hilda Ficticia Dolor', tel: '59170077777' }, 'real', 'recibido', '', '', 'u1', 'me sangra la encía desde ayer');
+  resp1('🚨 Urgente');
 
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--disable-background-networking', '--disable-component-update'] });
   const red = [], errs = [], dialogos = []; let resp = true;
@@ -50,6 +56,8 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('1 la tarjeta «Chatbot de WhatsApp» está en Ajustes y en el índice', await D.evaluate(() => !!$('#md-bot') && $('#md-bot').offsetParent !== null && !!$('#md-aj-it-bot')));
   const t1 = await txt(D, '#md-bot');
   OK('1 viene Apagado y lo dice', /Ahora:\s*Apagado/.test(t1), t1.slice(0, 160));
+  OK('1 la dueña ve dónde elegir días y horas para proponer turnos', await D.evaluate(() => !!$('#md-bot-pa') && $('#md-bot-ph').value === '09:00, 10:00, 11:00, 15:00, 16:00, 17:00' && $('#md-bot-pdias').querySelectorAll('input[data-pd]').length === 6));
+  OK('1 a Dani (limpieza) le propondría un día y una hora', /Dani Ficticia Limpieza[\s\S]{0,80}propone (lun|mar|mié|jue|vie|sáb) \d\d\/12 \d\d:00/.test(t1), (t1.match(/Dani Ficticia Limpieza.{0,80}/) || [])[0]);
   OK('1 «Hoy mandaría»: Caro (cita de mañana) y Dani (limpieza); Ana y Bea ya recibieron', /Hoy mandaría \(2\)/i.test(t1) && /Caro Ficticia Mañana/.test(t1) && /Dani Ficticia Limpieza/.test(t1) && !/Hoy mandaría[\s\S]*Ana Ficticia Confirma[\s\S]*Lo último/i.test(t1), t1.match(/Hoy mandaría[\s\S]*?Lo último/i));
   OK('1 «Lo último»: Ana confirmó, Bea pidió reprogramar, y el error con su motivo', /Confirmó ✅/.test(t1) && /Pidió reprogramar/.test(t1) && /no salió/.test(t1) && /Template name does not exist/.test(t1));
   if (FOTOS) { await D.evaluate(() => $('#md-bot').scrollIntoView()); await D.waitForTimeout(300); await (await D.$('#md-bot')).screenshot({ path: FOTOS + '/bot-ajustes-' + (SPA ? 'spa' : 'cos') + '.png' }); }
@@ -57,7 +65,15 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   await D.evaluate(() => { document.querySelector('input[name="md-bot-modo"][value="simulacion"]').click(); $('#md-bot-clinica').value = '77000000'; });
   await D.click('#md-bot-guardar'); await D.waitForTimeout(1500);
   OK('2 Simulación se guarda en la planilla (hoja _Bot) y la tarjeta lo muestra', s.ctx.botCfgLeer().modo === 'simulacion' && s.ctx.botCfgLeer().numeroClinica === '77000000' && /Ahora:\s*Simulación/.test(await txt(D, '#md-bot')));
+  /* 2b · los horarios para proponer: sin el sábado y con una hora escrita «14» */
+  await D.evaluate(() => { document.querySelector('#md-bot input[data-pd="6"]').click(); $('#md-bot-ph').value = '9:30, 14, 16:00'; });
+  await D.click('#md-bot-guardar'); await D.waitForTimeout(1500);
+  const pr = s.ctx.botCfgLeer().propuesta;
+  OK('2b se guardan los días (sin sábado) y las horas («14» queda 14:00)', pr.dias.join() === '1,2,3,4,5' && pr.horas.join() === '09:30,14:00,16:00', pr);
+  await D.evaluate(() => { $('#md-bot-ph').value = '9:30, 25:00'; }); await D.click('#md-bot-guardar'); await D.waitForTimeout(1200);
+  OK('2b una hora imposible (25:00) no se guarda y avisa cómo escribirla', s.ctx.botCfgLeer().propuesta.horas.join() === '09:30,14:00,16:00' && /09:00, 10:30/.test(await txt(D, '#toast')), await txt(D, '#toast'));
   /* 3 · prueba sin número: no deja */
+  await D.evaluate(() => { $('#md-bot-ph').value = '9:30, 14, 16:00'; });
   await D.evaluate(() => { document.querySelector('input[name="md-bot-modo"][value="prueba"]').click(); $('#md-bot-prueba').value = ''; });
   await D.click('#md-bot-guardar'); await D.waitForTimeout(1200);
   OK('3 «Prueba» sin tu número: no se guarda y avisa', s.ctx.botCfgLeer().modo === 'simulacion' && /número de prueba/.test(await txt(D, '#toast')), await txt(D, '#toast'));
@@ -72,23 +88,41 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   const tc = await D.evaluate(() => document.body.innerText);
   OK('5 en Citas: Ana «✅ confirmó por WhatsApp», Bea «↺ pidió reprogramar · llamala», Flor «🤖 avisada por WhatsApp»', /confirmó por WhatsApp/.test(tc) && /pidió reprogramar · llamala/.test(tc) && /avisada por WhatsApp/.test(tc));
   OK('5 el panel NO guardó nada del bot en las citas (se calcula al listar)', !/confirmadaWa|avisadaWa/.test(JSON.stringify(s.ctx.getSheet().getRange(1, 1, s.ctx.getSheet().getLastRow(), s.ctx.COLS.length).getValues().filter(f => f[0] === 'bc4'))));
+  /* 5c · «Por responder» */
+  const tp = await txt(D, '#md-wapend');
+  OK('5c «Por responder» arriba en Citas: la urgencia primero, después Bea (reprogramar) y Gabi (turno)', /Por responder\s*3/.test(tp) && tp.indexOf('Hilda') < tp.indexOf('Bea') && tp.indexOf('Bea') < tp.indexOf('Gabi') && /me sangra la encía/.test(tp) && /viernes 18\/12 a las 10:00/.test(tp), tp.slice(0, 400));
+  if (FOTOS) { await D.evaluate(() => $('#md-wapend').scrollIntoView()); await D.waitForTimeout(300); await (await D.$('#md-wapend')).screenshot({ path: FOTOS + '/bot-porresponder-' + (SPA ? 'spa' : 'cos') + '.png' }); }
+  await D.evaluate(() => { const b = [...document.querySelectorAll('#md-wapend button')].find(x => /Agendar/.test(x.textContent)); b.click(); }); await D.waitForTimeout(600);
+  const fo = await D.evaluate(() => ({ p: $('#q-paciente').value, c: $('#q-cel').value, f: $('#q-fecha').value, h: $('#q-hora').value, m: ($('#q-motivo') || {}).value, abierto: document.body.classList.contains('md-ag-on') }));
+  OK('5c «📅 Agendar» abre el formulario ya completo (Gabi, su celular, 18/12 10:00, limpieza)', fo.abierto && fo.p === 'Gabi Ficticia Turno' && fo.c === '70088888' && fo.f === '2026-12-18' && fo.h === '10:00' && fo.m === 'Limpieza', fo);
+  if (FOTOS) { await D.screenshot({ path: FOTOS + '/bot-agendar-' + (SPA ? 'spa' : 'cos') + '.png' }); }
+  await D.evaluate(() => mdAgendarCerrar());
+  await D.evaluate(() => { const it = [...document.querySelectorAll('#md-wapend .md-wp-it')].find(x => /Hilda/.test(x.textContent)); [...it.querySelectorAll('button')].find(x => /Listo/.test(x.textContent)).click(); }); await D.waitForTimeout(1200);
+  OK('5c «✓ Listo» en la urgencia: sale de la lista y queda anotado en la hoja del panel', !/Hilda/.test(await txt(D, '#md-wapend')) && s.ctx.getSpreadsheet().getSheetByName('_WhatsAppListo').getLastRow() === 2);
+  await D.evaluate(() => pullServer()); await D.waitForTimeout(800);
+  OK('5c …y no vuelve al leer de nuevo', !/Hilda/.test(await txt(D, '#md-wapend')) && /Gabi/.test(await txt(D, '#md-wapend')));
   /* 5b · guardar Ajustes le pasa al bot el nombre de la clínica */
   await D.evaluate(() => { CFG.clinica = 'Clínica Ficticia Nueva'; return saveCfg(); }); await D.waitForTimeout(1500);
   OK('5b guardar Ajustes deja en «_Bot» el nombre de la clínica para el bot', s.ctx.botCfgLeer().panel.clinica === 'Clínica Ficticia Nueva', s.ctx.botCfgLeer().panel);
   if (FOTOS) { const el = await D.$('text=confirmó por WhatsApp'); if (el) { await el.scrollIntoViewIfNeeded(); await D.screenshot({ path: FOTOS + '/bot-citas-' + (SPA ? 'spa' : 'cos') + '.png' }); } }
   /* 6 · recepción: ve, no cambia */
   const E = await abrir('bo-equipo-1'); await aj(E);
+  await E.evaluate(() => show('cita')); await E.waitForTimeout(600);
+  OK('6 recepción ve «Por responder» en Citas', /Gabi/.test(await txt(E, '#md-wapend')));
+  await aj(E);
   OK('6 recepción ve la tarjeta y lo último, sin el formulario', await E.evaluate(() => !!$('#md-bot') && $('#md-bot').offsetParent !== null && !$('#md-bot-guardar') && /Lo último/i.test($("#md-bot").innerText)));
   OK('6 y si lo intenta por su cuenta, el servidor dice que no', s.handle({ action: 'botCfg', bot: { modo: 'real' }, token: s.ctx.nuevaSesion({ rol: 'equipo', prof: '', h: v.equipo, fabrica: false }) }, { panel: true }).error === 'sin_permiso');
   /* 7 · la doctora: nada */
   const M = await abrir('bo-doc-1'); await M.evaluate(() => { try { show('config') } catch (e) {} }); await M.waitForTimeout(800);
+  await M.evaluate(() => { try { show('cita') } catch (e) {} }); await M.waitForTimeout(600);
+  OK('7 la doctora no ve «Por responder»', await M.evaluate(() => !$('#md-wapend') || $('#md-wapend').offsetParent === null));
   OK('7 la doctora no ve el chatbot ni lo puede leer', await M.evaluate(() => !$('#md-bot') || $('#md-bot').offsetParent === null) &&
     s.handle({ action: 'botVer', token: s.ctx.nuevaSesion({ rol: 'doctora', prof: 'Dra. Mirna', h: v.prof['Dra. Mirna'], fabrica: false }) }, { panel: true }).error === 'sin_permiso');
   /* 8 · la clave de fábrica no lo cambia */
   OK('8 con la clave de fábrica no se puede tocar el chatbot', s.handle({ action: 'botCfg', bot: { modo: 'real' }, token: s.ctx.nuevaSesion({ rol: 'admin', prof: '', h: v.admin, fabrica: true }) }, { panel: true }).error === 'clave_de_fabrica');
   /* 9 · celular */
   const C = await abrir('bo-duena-1', 390); await aj(C);
-  OK('9 en el celular la tarjeta no se sale de la pantalla', await C.evaluate(() => { const c = $('#md-bot'); return !!c && c.getBoundingClientRect().right <= innerWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }));
+  OK('9 en el celular la tarjeta no se sale de la pantalla', await C.evaluate(() => { const c = $('#md-bot'); return !!c && c.getBoundingClientRect().right <= innerWidth + 1 && c.getBoundingClientRect().width <= innerWidth && document.documentElement.scrollWidth <= innerWidth + 1; }));
   if (FOTOS) { await C.evaluate(() => $('#md-bot').scrollIntoView()); await C.waitForTimeout(300); await C.screenshot({ path: FOTOS + '/bot-celular-' + (SPA ? 'spa' : 'cos') + '.png' }); }
   OK('sin errores de página', errs.length === 0, errs.slice(0, 3));
   OK('sin salir a la red', red.length === 0, red.slice(0, 3));

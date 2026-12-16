@@ -3,14 +3,22 @@
 Le escribe solo a los pacientes del panel, desde **un número nuevo de WhatsApp de la clínica** (la API
 oficial de Meta, sin riesgo de bloqueo):
 
-- **📅 Citas de mañana** → el paciente toca **«Confirmo»** o **«Reprogramar»**. Lo que toca aparece en
-  📅 Citas del panel («✅ confirmó por WhatsApp» / «↺ pidió reprogramar · llamala»).
-- **🪥 Controles que tocan** → limpieza (cada los meses de Ajustes) y blanqueamiento (cada 12 meses).
-  Botones «Quiero agendar» / «Ahora no». No le escribe a quien ya tiene una cita.
-- **🎂 Cumpleaños** → un saludo el mismo día.
+- **📅 Citas de mañana** → el paciente toca **«Confirmo»**, **«Reprogramar»** o **«Recepción»**. Lo que toca aparece en
+  📅 Citas del panel («✅ confirmó por WhatsApp» / «↺ pidió reprogramar · llamala»). La cita del lunes se avisa
+  el **sábado** (el domingo el bot no escribe), siempre con la fecha exacta.
+- **🪥 Limpieza y blanqueamiento** → le **propone un día y una hora libres** de la agenda (los días y horas se
+  eligen en Ajustes). «Sí, me sirve» / «Otro horario» (lista de horarios libres) / «Ahora no». El bot **no
+  agenda**: recepción lo agenda con un toque desde 📅 Citas › «Por responder». No le escribe a quien ya tiene una cita.
+- **🎂 Cumpleaños** → un saludo el mismo día (el del domingo, el lunes).
+- **Lo que escriben** → «confirmo», «ahí estaré», «los dos» confirman; «no puedo» pide reprogramar; «sí», «ok» o
+  «gracias» → le pregunta una vez con botones; «dolor», «sangra», «se me rompió» → 🚨 urgente para recepción.
+- **📅 Citas › «Por responder»** → lo que hay que contestar: urgente, reprogramar, turnos aceptados, quiere
+  agendar, mensajes y números sin WhatsApp. Se va solo al agendar o al marcar la cita contactada; lo demás con «✓ Listo».
 
 Reglas que no se pueden saltar: **un mensaje por paciente por día**, nunca repite el mismo aviso, solo de
-8 a 20 (hora de Bolivia), un máximo por día, y quien escribe **BAJA** no recibe nunca más.
+8 a 20 (hora de Bolivia) y nunca el domingo, un máximo por día, y quien escribe **BAJA** no recibe nunca más.
+Si Meta avisa que el paciente no quiere promociones (error 131050), desde ahí solo le llegan las citas; si el número
+no tiene WhatsApp (131026), no se reintenta y aparece en «Por responder» para revisar el celular.
 
 ## Cómo está armado (y por qué)
 
@@ -86,7 +94,7 @@ En cada app:
 
 ### 4 · Las plantillas
 
-Las tres de [`plantillas-meta.md`](plantillas-meta.md). Las puede cargar Claude por la API con el token del
+Las cuatro de [`plantillas-meta.md`](plantillas-meta.md). Las puede cargar Claude por la API con el token del
 paso 3 (se guarda en un formulario seguro, nunca en el chat), o a mano en **WhatsApp Manager › Plantillas de
 mensajes**. Mientras Meta las revisa, seguí con lo demás.
 
