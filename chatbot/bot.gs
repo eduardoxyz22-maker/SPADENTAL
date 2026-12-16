@@ -91,14 +91,15 @@ function botCorrer(opts) {
       res.enviados++;
     } else if (r.dudoso) {
       /* no se sabe si llegó: queda «enviando» (no se repite) con el motivo a la vista */
-      sh.getRange(fila, 13, 1, 1).setValues([[r.error]]); res.errores++;
-    } else { sh.getRange(fila, 7, 1, 1).setValues([['error']]); sh.getRange(fila, 13, 1, 1).setValues([[String(r.error).slice(0, 500)]]); res.errores++; }
+      sh.getRange(fila, 13, 1, 1).setValues([[botTexto(r.error)]]); res.errores++;
+    } else { sh.getRange(fila, 7, 1, 1).setValues([['error']]); sh.getRange(fila, 13, 1, 1).setValues([[botTexto(String(r.error).slice(0, 500))]]); res.errores++; }
     Utilities.sleep(150);
   });
   return res;
 }
 /* el activador llama a esta cada hora; manda desde la hora elegida en Ajustes (así, cambiar la hora no pide reinstalar,
    y una cita para mañana que se agenda a la tarde también recibe su aviso) */
+function botTexto(v) { v = String(v == null ? '' : v); return /^[=+\-@]/.test(v) ? "'" + v : v; }
 function botDiario() { var cb = botCfgLeer(); if (botHoraBolivia() < cb.hora) return { nota: 'todavía no: manda desde las ' + cb.hora }; return botCorrer({}); }
 
 /* una cita, leída de la hoja sin escribir nada (el bot NUNCA escribe en la hoja de atenciones) */
@@ -110,10 +111,19 @@ function botLeerCita(id) {
 }
 
 /* ---------- las respuestas de los pacientes (vienen del relé) ---------- */
-function botBandejaPorWamid(wamid) { var f = botFilasWa().filter(function (x) { return x.wamid && x.wamid === wamid; }); return f[f.length - 1] || null; }
+function botBandejaPorWamid(wamid) {
+  if (!wamid) return null;
+  var w = botColumnas(10, 10);
+  for (var i = w.length - 1; i >= 0; i--) if (String(w[i][0]) === String(wamid)) return botFilaWa(i + 2);
+  return null;
+}
 function botBandejaPorClave(prefijo, modo) {
-  var f = botFilasWa().filter(function (x) { return x.clave.indexOf(prefijo) === 0 && x.modo === modo && (BOT_YA_FUE.test(x.estado) || x.estado === 'prueba'); });
-  return f[f.length - 1] || null;
+  var c = botColumnas(2, 7);   // clave … modo, estado
+  for (var i = c.length - 1; i >= 0; i--) {
+    var cl = String(c[i][0] || ''), mo = String(c[i][4] || ''), es = String(c[i][5] || '');
+    if (cl.indexOf(prefijo) === 0 && mo === modo && (BOT_YA_FUE.test(es) || es === 'prueba')) return botFilaWa(i + 2);
+  }
+  return null;
 }
 function botResponderFila(fila, respuesta, estado) {
   var sh = botHojaWa();
@@ -121,7 +131,9 @@ function botResponderFila(fila, respuesta, estado) {
   if (respuesta !== null && respuesta !== undefined) sh.getRange(fila, 11, 1, 2).setValues([[respuesta, new Date().toISOString()]]);
 }
 var BOT_ESTADOS_META = { sent: 'enviado', delivered: 'entregado', read: 'leido', failed: 'fallo' };
-var BOT_RX_BAJA = /\b(baja|stop)\b|\bno\s+(me\s+)?(escriban|manden|envien|envíen|molesten)\b|\bdesuscrib/i;
+/* la baja: el mensaje entero tiene que pedirla («BAJA», «quiero darme de baja», «no me escriban más»…); «estoy de baja» o
+   «tengo la presión baja» no lo son */
+var BOT_RX_BAJA = /^\s*(?:hola[\s,.!]*)?(?:(?:yo\s+)?(?:quiero|quisiera|deseo)\s+|por\s+favor[\s,]*)?(?:darme\s+de\s+baja|dar\s+de\s+baja|baja|stop|desuscribirme|desuscribir|no\s+(?:me\s+)?(?:escriban|manden|envien|envíen|molesten)(?:\s+m[aá]s)?)(?:[\s,]*(?:por\s+favor|gracias))*\s*[.!]*\s*$/i;
 function botEntrante(meta) {
   var cb = botCfgLeer(), hechos = [], clin = botClinica(cb), hoy = botHoy();
   /* solo se le contesta al paciente si el bot está en prueba o encendido (apagado y simulación no mandan nada) */
@@ -135,7 +147,7 @@ function botEntrante(meta) {
       var est = BOT_ESTADOS_META[s.status]; if (!est || f.estado === 'respondido' || f.estado === 'prueba') return;
       var orden = ['enviando', 'enviado', 'entregado', 'leido'];
       if (est !== 'fallo' && orden.indexOf(est) <= orden.indexOf(f.estado)) return;   // un aviso atrasado no hace retroceder
-      botResponderFila(f.fila, est === 'fallo' ? ('falló: ' + ((s.errors && s.errors[0] && (s.errors[0].title || s.errors[0].code)) || '')) : null, est);
+      botResponderFila(f.fila, est === 'fallo' ? botTexto('falló: ' + ((s.errors && s.errors[0] && (s.errors[0].title || s.errors[0].code)) || '')) : null, est);
       hechos.push('estado ' + s.status);
     });
     (v.messages || []).forEach(function (m) {
@@ -188,7 +200,7 @@ function botEntrante(meta) {
       } else {
         /* cualquier otra cosa: queda anotada para recepción y se le dice adónde escribir (este número es solo de recordatorios) */
         botAnotar({ clave: 'msj|' + m.id, tipo: 'mensaje', paciente: orig ? orig.paciente : '', tel: tel }, cb.modo, 'recibido', '', '', m.id, (texto || payload || m.type || '').slice(0, 400));
-        var ya = botFilasWa().filter(function (f) { return f.tipo === 'mensaje' && f.tel === tel && botDiaBo(f.ts) === hoy; }).length;
+        var ya = botColumnas(1, 5).filter(function (f) { return String(f[2]) === 'mensaje' && String(f[4]) === tel && botDiaBo(String(f[0])) === hoy; }).length;
         if (ya <= 1) contestar(m.from, 'Gracias por escribirnos 🙌 Este número es solo para recordatorios.' + (cb.numeroClinica ? ' Para consultas o turnos escríbanos al ' + cb.numeroClinica + '.' : ' Recepción le va a responder por el WhatsApp de la clínica.'));
         hechos.push('mensaje');
       }

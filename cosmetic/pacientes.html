@@ -21617,10 +21617,14 @@ try{
       toast(ERR[r&&r.error]||'No se guardó el chatbot',1); if(g){g.disabled=false; g.textContent='Guardar chatbot'}},
       function(){toast('Sin conexión: no se guardó',1); if(g){g.disabled=false; g.textContent='Guardar chatbot'}})}
   /* en 📅 Citas: lo que contestó por WhatsApp */
+  var MD_WA={};
   if(typeof citaCard==='function'){var _cc=citaCard; citaCard=function(r){var h=_cc.apply(this,arguments);
     try{if(!r||typeof h!=='string')return h;
-      var rep=r.reprogramarWa&&!(r.contactado&&String(r.contactadoTs||'')>String(r.reprogramarWa));
-      var p=r.confirmadaWa&&!rep?'<span class="pill ok">✅ confirmó por WhatsApp</span>':rep?'<span class="pill warn">↺ pidió reprogramar · llamala</span>':'';
+      /* lo de WhatsApp lo calcula el servidor al listar; al guardar una cita la respuesta no lo trae: se recuerda acá */
+      var kw=r.id+'|'+r.fecha, w=(r.avisadaWa!==undefined)?{a:r.avisadaWa,c:r.confirmadaWa,r:r.reprogramarWa}:(MD_WA[kw]||{}); if(r.avisadaWa!==undefined)MD_WA[kw]=w;
+      var rep=w.r&&!(r.contactado&&String(r.contactadoTs||'')>String(w.r));
+      var p=w.c&&!rep?'<span class="pill ok">✅ confirmó por WhatsApp</span>':rep?'<span class="pill warn">↺ pidió reprogramar · llamala</span>':
+        (w.a&&!r.contactado?'<span class="pill ok">🤖 avisada por WhatsApp</span>':'');
       if(!p)return h;
       var marca='<span class="pill warn">⏳ falta marcar si vino</span>', i=h.indexOf(marca);
       return i<0?h:h.slice(0,i+marca.length)+' · '+p+h.slice(i+marca.length)}catch(e){return h}}}

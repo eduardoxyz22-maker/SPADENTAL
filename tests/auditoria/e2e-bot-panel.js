@@ -24,6 +24,8 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   const an = (c, modo, est, resp) => { s.ctx.botAnotar(c, modo, est, 'recordatorio_cita', ['x'], 'wamid.' + c.clave, ''); if (resp) { const f = s.ctx.botFilasWa().pop(); s.ctx.botHojaWa().getRange(f.fila, 11, 1, 1).setValues([[resp]]); } };
   an({ clave: 'cita|bc1|2026-12-17', tipo: 'cita', paciente: 'Ana Ficticia Confirma', tel: '59170011111' }, 'real', 'respondido', 'Confirmó ✅');
   an({ clave: 'cita|bc2|2026-12-17', tipo: 'cita', paciente: 'Bea Ficticia Reprograma', tel: '59170022222' }, 'real', 'respondido', 'Pidió reprogramar ↺');
+  sv({ id: 'bc4', fecha: '2026-12-17', hora: '12:00', paciente: 'Flor Ficticia Avisada', celular: '70066666', estado: 'Agendada' });
+  an({ clave: 'cita|bc4|2026-12-17', tipo: 'cita', paciente: 'Flor Ficticia Avisada', tel: '59170066666' }, 'real', 'leido');
   s.ctx.botAnotar({ clave: 'x', tipo: 'control', paciente: 'Eva Ficticia Error', tel: '59170055555' }, 'real', 'error', 'control_pendiente', [], '', 'Template name does not exist');
 
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--disable-background-networking', '--disable-component-update'] });
@@ -68,7 +70,11 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   /* 5 · 📅 Citas: lo que contestaron */
   await D.evaluate(() => show('cita')); await D.waitForTimeout(800);
   const tc = await D.evaluate(() => document.body.innerText);
-  OK('5 en Citas: Ana «✅ confirmó por WhatsApp», Bea «↺ pidió reprogramar · llamala»', /confirmó por WhatsApp/.test(tc) && /pidió reprogramar · llamala/.test(tc));
+  OK('5 en Citas: Ana «✅ confirmó por WhatsApp», Bea «↺ pidió reprogramar · llamala», Flor «🤖 avisada por WhatsApp»', /confirmó por WhatsApp/.test(tc) && /pidió reprogramar · llamala/.test(tc) && /avisada por WhatsApp/.test(tc));
+  OK('5 el panel NO guardó nada del bot en las citas (se calcula al listar)', !/confirmadaWa|avisadaWa/.test(JSON.stringify(s.ctx.getSheet().getRange(1, 1, s.ctx.getSheet().getLastRow(), s.ctx.COLS.length).getValues().filter(f => f[0] === 'bc4'))));
+  /* 5b · guardar Ajustes le pasa al bot el nombre de la clínica */
+  await D.evaluate(() => { CFG.clinica = 'Clínica Ficticia Nueva'; return saveCfg(); }); await D.waitForTimeout(1500);
+  OK('5b guardar Ajustes deja en «_Bot» el nombre de la clínica para el bot', s.ctx.botCfgLeer().panel.clinica === 'Clínica Ficticia Nueva', s.ctx.botCfgLeer().panel);
   if (FOTOS) { const el = await D.$('text=confirmó por WhatsApp'); if (el) { await el.scrollIntoViewIfNeeded(); await D.screenshot({ path: FOTOS + '/bot-citas-' + (SPA ? 'spa' : 'cos') + '.png' }); } }
   /* 6 · recepción: ve, no cambia */
   const E = await abrir('bo-equipo-1'); await aj(E);

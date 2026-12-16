@@ -71,7 +71,7 @@ function botCfgLeer() {
   c.ventanaDias = Math.max(1, Math.min(90, Math.round(Number(c.ventanaDias) || 30)));
   c.blanqMeses = Math.max(3, Math.min(36, Math.round(Number(c.blanqMeses) || 12)));
   /* las bajas son filas de la bandeja (solo se agregan, nunca se pisan) */
-  c.bajas = botFilasWa().filter(function (f) { return f.tipo === 'baja' && f.tel; }).map(function (f) { return f.tel; });
+  c.bajas = botBajas();
   return c;
 }
 function botCfgEscribir(c) {
@@ -105,6 +105,18 @@ function botHojaWa() {
   var ss = getSpreadsheet(), sh = ss.getSheetByName(BOT_HOJA_WA);
   if (!sh) { sh = ss.insertSheet(BOT_HOJA_WA); sh.appendRow(BOT_COLS_WA); sh.setFrozenRows(1); }
   return sh;
+}
+/* lecturas livianas (la bandeja crece todos los días): solo las columnas que hacen falta */
+function botColumnas(c1, c2) {
+  var sh = botHojaWa(), n = sh.getLastRow(); if (n < 2) return [];
+  return sh.getRange(2, c1, n - 1, c2 - c1 + 1).getValues();
+}
+function botBajas() { var o = []; botColumnas(3, 5).forEach(function (f) { if (String(f[0]) === 'baja' && f[2]) o.push(String(f[2])); }); return o; }
+function botFilaWa(fila) {
+  var f = filaLeida(botHojaWa().getRange(fila, 1, 1, BOT_COLS_WA.length).getValues()[0]);
+  return { fila: fila, ts: String(f[0] || ''), clave: String(f[1] || ''), tipo: String(f[2] || ''), paciente: String(f[3] || ''), tel: String(f[4] || ''),
+    modo: String(f[5] || ''), estado: String(f[6] || ''), plantilla: String(f[7] || ''), variables: String(f[8] || ''), wamid: String(f[9] || ''),
+    respuesta: String(f[10] || ''), respuestaTs: String(f[11] || ''), detalle: String(f[12] || '') };
 }
 function botFilasWa() {
   var sh = botHojaWa(), n = sh.getLastRow(); if (n < 2) return [];
@@ -142,14 +154,14 @@ function botMarcarLista(regs) {
     if (String(f[5]) !== 'real' || String(f[2]) !== 'cita') return;
     var cl = String(f[1] || ''), o = por[cl] = por[cl] || {};
     var est = String(f[6] || ''), resp = String(f[10] || ''), rts = String(f[11] || '');
-    if (BOT_YA_FUE.test(est) && est !== 'fallo' && !o.avisada) o.avisada = String(f[0] || '');
+    if (/^(enviado|entregado|leido|respondido)$/.test(est) && !o.avisada) o.avisada = String(f[0] || '');
     if (/^Confirmó/.test(resp)) o.conf = rts || String(f[0] || ''); else if (/^Pidió reprogramar/.test(resp)) o.repro = rts || String(f[0] || '');
   });
   regs.forEach(function (r) {
     if (!r || !r.id) return;
     var o = por['cita|' + r.id + '|' + r.fecha] || {};
+    /* «contactado» es de recepción y no se toca: el panel muestra aparte «avisada por WhatsApp» */
     r.avisadaWa = o.avisada || ''; r.confirmadaWa = o.conf || ''; r.reprogramarWa = o.repro || '';
-    if (o.avisada && !r.contactado) { r.contactado = true; r.contactadoTs = r.contactadoTs || o.avisada; }
   });
 }
 
@@ -165,11 +177,11 @@ function botCandidatos(hoy, cb, datos) {
   var L = datos || doList({ rol: 'admin', prof: '' }), cfg = botPanelCfg(cb), regs = L.registros || [], clin = botClinica(cb);
   var manana = botSumaDias(hoy, 1), bajas = {}, yaFue = {}, out = [];
   (cb.bajas || []).forEach(function (t) { bajas[String(t)] = 1; });
-  var telHoy = {};   /* ya le llegó un mensaje hoy (de cualquier tipo): uno por paciente por día */
+  var telHoy = {}, pacHoy = {};   /* ya le llegó un mensaje hoy (de cualquier tipo): uno por paciente por día */
   botFilasWa().forEach(function (f) {
     if (f.modo !== 'real' || !BOT_YA_FUE.test(f.estado)) return;
     yaFue[f.clave] = 1;
-    if (botDiaBo(f.ts) === hoy) telHoy[f.tel] = 1;
+    if (botDiaBo(f.ts) === hoy) { telHoy[f.tel] = 1; if (f.paciente) pacHoy[fClavePac(f.paciente)] = 1; }
   });
   /* por paciente: celular más reciente, próxima cita, último servicio de cada control */
   var pac = {};
@@ -186,7 +198,7 @@ function botCandidatos(hoy, cb, datos) {
   });
   (L.pacientes || []).forEach(function (fp) { var k = fClavePac(fp.nombre); if (k && pac[k] && fp.nac) pac[k].nac = fp.nac; });
   /* a un celular que ya recibió algo hoy solo le puede llegar otra cita (dos familiares con el mismo celular) */
-  var add = function (c) { if (!c.tel || bajas[c.tel] || yaFue[c.clave] || (telHoy[c.tel] && c.tipo !== 'cita')) return; out.push(c); };
+  var add = function (c) { if (!c.tel || bajas[c.tel] || yaFue[c.clave] || pacHoy[c.pk] || (telHoy[c.tel] && c.tipo !== 'cita')) return; out.push(c); };
   /* 1 · citas de mañana */
   if (cb.tipos.cita) regs.forEach(function (r) {
     if (r.estado !== 'Agendada' || r.fecha !== manana || r.confirmadaWa) return;

@@ -83,12 +83,14 @@ const antesReal = hojaAt();
 enviados.length = 0; setCfg({ modo: 'real' }); r = s.ctx.botCorrer({});
 OK('5 real: 5 enviados, cada uno a su paciente', r.enviados === 5 && enviados.map(e => e.b.to).sort().join() === ['59170011111', '59170044444', '59170055555', '59170088888', '59171011111'].sort().join(), enviados.map(e => e.b.to));
 const c1 = lista().find(x => x.id === 'c1');
-OK('5 la cita de Ana queda avisada en el panel (contactado), sin tocar su plata', c1.contactado === true && !!c1.avisadaWa && c1.acuenta === 0 && c1.estado === 'Agendada', c1);
+OK('5 la cita de Ana queda «avisada por WhatsApp» en el panel, sin tocar su plata ni lo que marcó recepción', !c1.contactado && !!c1.avisadaWa && c1.acuenta === 0 && c1.estado === 'Agendada', c1);
 const cum = enviados.find(e => e.b.template.name === 'feliz_cumple'), ctl = enviados.find(e => e.b.template.name === 'control_pendiente');
 OK('5 el cumpleaños sin botones; el control con «Quiero agendar / Ahora no»', cum && cum.b.template.components.length === 1 && ctl && ctl.b.template.components.length === 3 && /^spadental|^cosmetic/.test(ctl.b.template.components[1].parameters[0].payload));
 OK('5 mandar NO escribe en la hoja de atenciones', hojaAt() === antesReal);
 enviados.length = 0; r = s.ctx.botCorrer({});
 OK('5 otra corrida el mismo día: no repite a nadie', r.enviados === 0 && enviados.length === 0, r);
+sv({ id: 'jc', fecha: '2026-12-17', hora: '17:00', paciente: 'Juana Cumple', celular: '71011111', estado: 'Agendada' });
+OK('5b a Juana ya le llegó el cumpleaños hoy: la cita que agendaron a la tarde NO le llega el mismo día', !s.ctx.botCandidatos('2026-12-16', s.ctx.botCfgLeer()).some(c => c.citaId === 'jc'));
 /* 6 · horario y tope */
 ahora = '2026-12-17T01:30:00Z'; r = s.ctx.botCorrer({});   // 21:30 en Bolivia
 OK('6 de noche (21:30) no manda', r.nota === 'fuera de horario' && enviados.length === 0);
@@ -139,7 +141,7 @@ const filaPia = bandeja().find(f => f.clave === 'cita|z1|2026-12-18');
 OK('8c si Meta no contesta, la fila queda «enviando» con el motivo', filaPia && filaPia.estado === 'enviando' && /Timeout/.test(filaPia.detalle), filaPia);
 enviados.length = 0; ahora = '2026-12-17T15:00:00Z'; s.ctx.botCorrer({});
 OK('8c y en la hora siguiente NO se le vuelve a mandar', !enviados.some(e => e.b.to === '59173011111'));
-OK('8c para el panel cuenta como avisada (recepción no la manda de nuevo a mano)', !!lista().find(q => q.id === 'z1').avisadaWa);
+OK('8c para el panel NO cuenta como avisada (no se sabe si llegó)', !lista().find(q => q.id === 'z1').avisadaWa);
 /* 8d · tocó «Confirmo» de una cita que recepción ya movió */
 const filaPiaId = filaPia.wamid;
 s.ctx.botResponderFila(filaPia.fila, null, 'enviado'); s.ctx.botHojaWa().getRange(filaPia.fila, 10, 1, 1).setValues([['wamid.pia']]);
@@ -166,6 +168,10 @@ OK('9 con la baja, Hugo ya no aparece aunque tenga una cita', !s.ctx.botCandidat
 entra([{ from: '59172022222', id: 'in30', type: 'text', text: { body: 'quiero darme de baja por favor' } }]);
 OK('9 «quiero darme de baja» también vale, aunque no sea respuesta a un mensaje y la clínica no sea la principal', s.ctx.botCfgLeer().bajas.indexOf('59172022222') >= 0);
 OK('9 «me bajó la presión» NO es una baja', (entra([{ from: '59172033333', id: 'in31', type: 'text', text: { body: 'me bajó la presión' } }]), s.ctx.botCfgLeer().bajas.indexOf('59172033333') < 0));
+['estoy de baja médica', 'tengo la presión baja', 'el precio baja?'].forEach((t, i) => entra([{ from: '5917204000' + i, id: 'nb' + i, type: 'text', text: { body: t } }]));
+OK('9 «estoy de baja médica», «tengo la presión baja», «el precio baja?» NO son bajas', [0, 1, 2].every(i => s.ctx.botCfgLeer().bajas.indexOf('5917204000' + i) < 0));
+['STOP', 'No me escriban más, gracias', 'Hola, quiero darme de baja.'].forEach((t, i) => entra([{ from: '5917205000' + i, id: 'sb' + i, type: 'text', text: { body: t } }]));
+OK('9 «STOP», «No me escriban más, gracias», «Hola, quiero darme de baja.» SÍ son bajas', [0, 1, 2].every(i => s.ctx.botCfgLeer().bajas.indexOf('5917205000' + i) >= 0));
 /* 10 · texto suelto: sin principal no contesta; con principal, una vez por día */
 enviados.length = 0;
 entra([{ from: '59179999999', id: 'in7', type: 'text', text: { body: 'hola, cuánto cuesta un implante?' } }]);
