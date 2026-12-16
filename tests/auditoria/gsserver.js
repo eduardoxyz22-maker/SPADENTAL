@@ -4,7 +4,7 @@
    pacientes, egresos, cfg, handle, log, calls) para que los repros corran
    sin cambios contra el código que se va a pegar en Google. */
 const fs = require('fs'), vm = require('vm');
-function gsServer(file) {
+function gsServer(file, extra) {
   const st = {};
   const hojas = {};
   function hoja(nombre) {
@@ -55,11 +55,13 @@ function gsServer(file) {
       newBlob: (by, mime, name) => ({ getBytes: () => by.slice(), getContentType: () => mime, getName: () => name }),
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (alg, s) => Array.from(require('crypto').createHash('sha256').update(String(s), 'utf8').digest()).map(x => x > 127 ? x - 256 : x),
-      getUuid: () => require('crypto').randomUUID() },
+      getUuid: () => require('crypto').randomUUID(), sleep: () => {} },
     CacheService: { getScriptCache: () => cacheObj },
     Session: { getScriptTimeZone: () => 'America/La_Paz' },
     Logger: { log() {} }, JSON, Object, String, Number, Math, isNaN
   };
+  /* el bot de WhatsApp: UrlFetchApp y ScriptApp simulados que pasa cada prueba (nunca la red real) */
+  if (extra) Object.assign(ctx, extra);
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(file, 'utf8'), ctx);
   st.log = []; st.offline = false; st.latency = 0;

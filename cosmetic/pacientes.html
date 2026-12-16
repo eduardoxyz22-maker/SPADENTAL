@@ -21526,6 +21526,115 @@ try{
       x:'«＋ Crear plan de tratamiento» ahora pide solo: tratamiento, precio total, cuánto deja hoy y en cuántas cuotas paga el resto. Abajo te muestro cómo va a quedar (cuotas, fechas y etapas) antes de guardar, y si un número no tiene sentido (305 cuotas, plan sin precio) no te deja. Las etapas a mano siguen en «Más opciones». Al abrir un plan largo se ven solo las próximas etapas y cuotas.', ayuda:/armo un plan de tratamiento/})}
 })();
 /* ===== fin PLAN COMPACTO ===== */
+/* ===== CHATBOT DE WHATSAPP · la tarjeta del panel (16/12/2026) =====
+   El bot vive en un proyecto de Apps Script aparte (chatbot/README.md) y manda desde el número
+   nuevo de la clínica: citas de mañana (con «Confirmo / Reprogramar»), controles que tocan
+   (limpieza, blanqueamiento) y cumpleaños. Acá: ⚙️ Ajustes › Pacientes y mensajes › «Chatbot de
+   WhatsApp» para ver qué mandaría hoy, qué mandó y qué contestaron; la dueña elige el modo
+   (Apagado / Simulación / Prueba / Encendido). En Citas, la cita que confirmó o pidió
+   reprogramar por WhatsApp lo muestra. La doctora no ve nada de esto. */
+(function(){
+  var BOT={datos:null,cargando:false,err:''};
+  var MODOS=[['apagado','Apagado','No manda nada.'],['simulacion','Simulación','No manda nada: anota acá abajo qué habría mandado. Para probar sin riesgo.'],
+    ['prueba','Prueba','Manda como mucho 5 mensajes, todos a TU número de prueba (no a pacientes).'],['real','Encendido','Manda a los pacientes desde la hora elegida. Revisa cada hora hasta las 20, por si agendan una cita para mañana.']];
+  var TIPO={cita:'📅 Cita de mañana',control:'🪥 Control',cumple:'🎂 Cumpleaños',mensaje:'💬 Escribió',respuesta:'💬 Contestó',baja:'🚫 Pidió la baja'};
+  var EST={simulado:['info','simulado'],enviado:['lime','enviado'],entregado:['lime','entregado'],leido:['ok','leído'],respondido:['ok','contestó'],error:['bad','no salió'],fallido:['bad','no llegó'],recibido:['info','recibido'],prueba:['info','a tu número'],baja:['warn','no recibe más']};
+  var ERR={sin_permiso:'Solo la dueña cambia el chatbot 🔐',modo_invalido:'Ese modo no existe',numero_invalido:'El número de prueba no parece un celular (ej. 70012345)',
+    falta_numero_prueba:'Para el modo Prueba poné primero tu número de prueba',accion_desconocida:'Falta actualizar el Apps Script del panel para usar el chatbot',
+    clave_de_fabrica:'Con la clave de fábrica no se cambia el chatbot: poné tu clave propia en Ajustes'};
+  var duena=function(){return ROL==='admin'};
+  var hora=function(ts){var d=new Date(ts); if(isNaN(d))return ''; var b=new Date(d.getTime()-4*3600*1000).toISOString(); return fmtFcorta(b.slice(0,10))+' '+b.slice(11,16)};
+  var cel=function(t){t=String(t||''); return /^591\d{8}$/.test(t)?t.slice(3):t};
+  function montar(){
+    var v=$('#v-config'); if(!v||$('#md-bot'))return;
+    var c=document.createElement('div'); c.className='card'; c.id='md-bot';
+    c.innerHTML='<h2 class="md-h md-h-verde"><span class="md-h-i" aria-hidden="true">🤖</span>Chatbot de WhatsApp</h2>'+
+      '<p class="hint">Desde el número nuevo de la clínica, solo: <b>citas de mañana</b> (el paciente toca «Confirmo» o «Reprogramar»), <b>controles que tocan</b> '+
+      '(limpieza, blanqueamiento) y <b>cumpleaños</b>. Uno por paciente por día, de 8 a 20, nunca repite y quien escribe BAJA no recibe más. '+
+      'Lo que confirman aparece solo en 📅 Citas.</p>'+
+      '<div id="md-bot-cuerpo"><p class="mini">Cargando…</p></div>';
+    var ref=$('#md-msj')||(function(){var i=$('#c-indicaciones'); return i&&i.closest('.card')})(), sec=$('#md-aj-msj');
+    if(ref)ref.insertAdjacentElement('afterend',c); else if(sec)sec.appendChild(c); else v.appendChild(c);
+    mdQ(document,'#md-aj-indice .md-aj-it').forEach(function(it){
+      var sp=it.querySelector('span'); if(!sp||sp.textContent.trim()!=='Mensajes de WhatsApp'||$('#md-aj-it-bot'))return;
+      var nb=document.createElement('button'); nb.type='button'; nb.className='md-aj-it'; nb.id='md-aj-it-bot'; nb.innerHTML='<span>Chatbot de WhatsApp</span>';
+      nb.onclick=function(){c.scrollIntoView({behavior:'smooth',block:'start'}); c.classList.remove('md-flash'); void c.offsetWidth; c.classList.add('md-flash')};
+      it.insertAdjacentElement('afterend',nb)})}
+  function visible(){var c=$('#md-bot'); if(!c)return; var no=esDoctora(); c.style.display=no?'none':''; var b=$('#md-aj-it-bot'); if(b)b.style.display=no?'none':''}
+  window.mdBotCargar=function(){
+    if(esDoctora()||BOT.cargando||!$('#md-bot'))return Promise.resolve();
+    if(!CONNECTED){BOT.err='El chatbot se ve con conexión.'; pintar(); return Promise.resolve()}
+    BOT.cargando=true;
+    return api('botVer').then(function(r){BOT.cargando=false;
+      if(r&&r.ok){BOT.datos=r; BOT.err=''} else BOT.err=ERR[r&&r.error]||('No se pudo leer el chatbot'+(r&&r.error?' ('+r.error+')':''));
+      pintar()},function(){BOT.cargando=false; BOT.err='Sin conexión: probá de nuevo en un rato.'; pintar()})};
+  function pintar(){
+    var el=$('#md-bot-cuerpo'); if(!el)return; visible();
+    if(BOT.err&&!BOT.datos){el.innerHTML='<p class="mini">'+esc(BOT.err)+'</p><div class="row-btn"><button class="btn sec sm" onclick="mdBotCargar()">Probar de nuevo</button></div>'; return}
+    var D=BOT.datos; if(!D){el.innerHTML='<p class="mini">Cargando…</p>'; return}
+    var b=D.bot||{}, m=MODOS.filter(function(x){return x[0]===b.modo})[0]||MODOS[0], ed=duena();
+    var est='<p style="margin:0 0 10px">Ahora: <span class="pill '+(b.modo==='real'?'ok':b.modo==='apagado'?'':'info')+'" id="md-bot-modo">'+esc(m[1])+'</span> <span class="mini">'+esc(m[2])+'</span>'+
+      (b.nBajas?' <span class="mini">· '+b.nBajas+' pidieron no recibir</span>':'')+'</p>';
+    var form='';
+    if(ed){
+      form='<label>Modo</label><div class="seg lime" id="md-bot-modos">'+MODOS.map(function(x){return '<label title="'+esc(x[2])+'"><input type="radio" name="md-bot-modo" value="'+x[0]+'"'+(x[0]===b.modo?' checked':'')+'><span>'+esc(x[1])+'</span></label>'}).join('')+'</div>'+
+        '<div class="grid g3" style="margin-top:10px">'+
+        '<div><label>Tu número de prueba</label><input id="md-bot-prueba" inputmode="tel" placeholder="70012345" value="'+esc(cel(b.numeroPrueba))+'"></div>'+
+        '<div><label>Número de la clínica para escribir</label><input id="md-bot-clinica" inputmode="tel" placeholder="Ej. 77000000" value="'+esc(b.numeroClinica||'')+'" title="Se lo damos al paciente que quiere reprogramar o pregunta algo"></div>'+
+        '<div><label>Hora de envío (8 a 19)</label><input id="md-bot-hora" inputmode="numeric" value="'+esc(b.hora||9)+'"></div>'+
+        '<div><label>Máximo por día</label><input id="md-bot-tope" inputmode="numeric" value="'+esc(b.tope||60)+'"></div>'+
+        '<div><label>Blanqueamiento · cada cuántos meses</label><input id="md-bot-blanq" inputmode="numeric" value="'+esc(b.blanqMeses||12)+'"></div></div>'+
+        '<label style="margin-top:10px">Qué manda</label><div class="seg lime">'+
+        [['tipos','cita','📅 Citas de mañana'],['tipos','control','🪥 Controles'],['tipos','cumple','🎂 Cumpleaños'],['reglas','limpieza','Limpieza'],['reglas','blanqueamiento','Blanqueamiento'],['reglas','orto','Ortodoncia']].map(function(x){
+          return '<label><input type="checkbox" data-k="'+x[0]+'" data-x="'+x[1]+'"'+(((b[x[0]]||{})[x[1]])?' checked':'')+'><span>'+x[2]+'</span></label>'}).join('')+'</div>'+
+        '<p class="hint" style="margin:6px 0 0">Limpieza usa los meses de «Controles automáticos» de arriba. Ortodoncia viene apagada: esos pacientes ya vienen cada mes.</p>'+
+        '<div class="row-btn"><button class="btn sm" id="md-bot-guardar">Guardar chatbot</button><button class="btn sec sm" onclick="mdBotCargar()">↻ Actualizar</button></div>'}
+    else form='<p class="mini">Solo la dueña cambia el modo. <a href="#" onclick="mdBotCargar();return false">↻ Actualizar</a></p>';
+    var cands=D.candidatos||[], hoyTxt=b.modo==='real'?'Hoy le toca':'Hoy mandaría';
+    var lista='<h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);margin:18px 0 6px">'+hoyTxt+' ('+cands.length+')</h3>'+
+      (cands.length?'<div class="tw"><table id="md-bot-cands" style="min-width:420px"><tbody>'+cands.slice(0,40).map(function(x){
+        return '<tr><td>'+(TIPO[x.tipo]||esc(x.tipo))+'</td><td>'+esc(x.paciente)+'</td><td class="mini">'+esc(cel(x.tel))+'</td><td class="mini">'+esc(x.tipo==='cita'?(x.vars[2]+' · '+x.vars[3]):x.tipo==='control'?(x.vars[2]+' · desde '+x.vars[3]):'')+'</td></tr>'}).join('')+
+        '</tbody></table></div>'+(cands.length>40?'<p class="mini">y '+(cands.length-40)+' más</p>':''):'<p class="mini">Nadie por ahora.</p>');
+    var band=(D.bandeja||[]).filter(function(f){return f.tipo!=='ajuste'}).slice(0,30);
+    var bandeja='<h3 style="font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--gray);margin:18px 0 6px">Lo último</h3>'+
+      (band.length?'<div class="tw"><table id="md-bot-band" style="min-width:480px"><tbody>'+band.map(function(f){var e=EST[f.estado]||['',f.estado];
+        return '<tr><td class="mini">'+esc(hora(f.ts))+'</td><td>'+(TIPO[f.tipo]||esc(f.tipo))+'</td><td>'+esc(f.paciente||cel(f.tel))+'</td><td><span class="pill '+e[0]+'">'+esc(e[1])+'</span>'+
+          (f.modo==='prueba'?' <span class="mini">prueba</span>':'')+'</td><td>'+(f.respuesta?'<b>'+esc(f.respuesta)+'</b>':(f.estado==='error'?'<span class="mini">'+esc(f.detalle)+'</span>':''))+'</td></tr>'}).join('')+'</tbody></table></div>':
+        '<p class="mini">Todavía no mandó nada.</p>');
+    el.innerHTML=est+form+lista+bandeja+(BOT.err?'<p class="mini" style="color:var(--clay)">'+esc(BOT.err)+'</p>':'');
+    var g=$('#md-bot-guardar'); if(g)g.onclick=guardar}
+  function guardar(){
+    if(!duena()){toast(ERR.sin_permiso,1); return}
+    var sel=document.querySelector('input[name="md-bot-modo"]:checked'), nuevo={modo:sel?sel.value:'apagado',
+      numeroPrueba:$('#md-bot-prueba').value.trim(), numeroClinica:$('#md-bot-clinica').value.trim(),
+      hora:+$('#md-bot-hora').value||9, tope:+$('#md-bot-tope').value||60, blanqMeses:+$('#md-bot-blanq').value||12, tipos:{}, reglas:{}};
+    mdQ(document,'#md-bot input[type=checkbox][data-k]').forEach(function(i){nuevo[i.getAttribute('data-k')][i.getAttribute('data-x')]=i.checked});
+    var antes=(BOT.datos&&BOT.datos.bot||{}).modo;
+    if(nuevo.modo==='real'&&antes!=='real'&&!confirm('¿Encender el chatbot? Desde las '+nuevo.hora+' le escribe a los pacientes de verdad (hoy mismo, si ya pasó esa hora).'))return;
+    var g=$('#md-bot-guardar'); if(g){g.disabled=true; g.textContent='Guardando…'}
+    api('botCfg',null,undefined,undefined,{bot:nuevo}).then(function(r){
+      if(r&&r.ok){toast(nuevo.modo==='real'?'Chatbot encendido ✅':nuevo.modo==='apagado'?'Chatbot apagado':'Chatbot guardado ✅'); return mdBotCargar()}
+      toast(ERR[r&&r.error]||'No se guardó el chatbot',1); if(g){g.disabled=false; g.textContent='Guardar chatbot'}},
+      function(){toast('Sin conexión: no se guardó',1); if(g){g.disabled=false; g.textContent='Guardar chatbot'}})}
+  /* en 📅 Citas: lo que contestó por WhatsApp */
+  if(typeof citaCard==='function'){var _cc=citaCard; citaCard=function(r){var h=_cc.apply(this,arguments);
+    try{if(!r||typeof h!=='string')return h;
+      var rep=r.reprogramarWa&&!(r.contactado&&String(r.contactadoTs||'')>String(r.reprogramarWa));
+      var p=r.confirmadaWa&&!rep?'<span class="pill ok">✅ confirmó por WhatsApp</span>':rep?'<span class="pill warn">↺ pidió reprogramar · llamala</span>':'';
+      if(!p)return h;
+      var marca='<span class="pill warn">⏳ falta marcar si vino</span>', i=h.indexOf(marca);
+      return i<0?h:h.slice(0,i+marca.length)+' · '+p+h.slice(i+marca.length)}catch(e){return h}}}
+  var _show=show; show=function(v){var r=_show.apply(this,arguments); try{if(v==='config'){montar(); visible(); pintar(); mdBotCargar()}}catch(e){} return r};
+  try{montar(); visible()}catch(e){if(window.console)console.error('chatbot',e)}
+  if(typeof ASIS_NOVEDADES!=='undefined'){
+    ASIS_NOVEDADES.push({id:'chatbot-wa', f:'2026-12-16', t:'🤖 Chatbot de WhatsApp',
+      x:'En ⚙️ Ajustes › «Chatbot de WhatsApp» ves a quién le escribiría hoy (citas de mañana, controles y cumpleaños), qué mandó y qué contestaron. Viene apagado: primero se prueba en «Simulación». Cuando un paciente toca «Confirmo», en 📅 Citas aparece «✅ confirmó por WhatsApp».',
+      si:function(){return !esDoctora()}})}
+  if(typeof ASIS_AYUDA!=='undefined'){
+    ASIS_AYUDA.push({q:'¿Cómo funciona el chatbot de WhatsApp?', k:'chatbot bot whatsapp automatico recordatorio mensaje confirmar reprogramar simulacion prueba encender baja', v:'config', f:'#md-bot',
+      p:['Entrá a ⚙️ Ajustes › Pacientes y mensajes › «Chatbot de WhatsApp».','«Simulación» no manda nada: anota abajo qué habría mandado. «Prueba» manda solo a tu número.','Cuando esté todo bien, la dueña elige «Encendido» y lo guarda.','Lo que contestan aparece en «Lo último» y en 📅 Citas (✅ confirmó o ↺ pidió reprogramar).']})}
+})();
+/* ===== fin CHATBOT · la tarjeta del panel ===== */
 </script>
 </body>
 </html>

@@ -99,11 +99,17 @@ if [ -x "${CHROMIUM:-/opt/pw-browsers/chromium}" ]; then
     case "$r" in "TODO OK"*) echo "OK     e2e-reparto-estado ($p)";; *) echo "FALLA  e2e-reparto-estado ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-plan-rapido.js 2>&1 | tail -1)
     case "$r" in "TODO OK"*) echo "OK     e2e-plan-rapido ($p)";; *) echo "FALLA  e2e-plan-rapido ($p): $r"; fallas=$((fallas+1));; esac
+    r=$(PANEL=$p node -r ./netguard.js e2e-bot.js 2>&1 | tail -1)
+    case "$r" in "TODO OK"*) echo "OK     e2e-bot ($p)";; *) echo "FALLA  e2e-bot ($p): $r"; fallas=$((fallas+1));; esac
+    r=$(PANEL=$p node -r ./netguard.js e2e-bot-panel.js 2>&1 | tail -1)
+    case "$r" in "TODO OK"*) echo "OK     e2e-bot-panel ($p)";; *) echo "FALLA  e2e-bot-panel ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-abono-fecha.js 2>&1 | tail -1)
     case "$r" in "TODO OK"*) echo "OK     e2e-abono-fecha ($p)";; *) echo "FALLA  e2e-abono-fecha ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-auditoria-panel.js 2>&1 | tail -1)
     case "$r" in "TODO OK"*) echo "OK     e2e-auditoria-panel ($p)";; *) echo "FALLA  e2e-auditoria-panel ($p): $r"; fallas=$((fallas+1));; esac
   done
 else echo "(sin Chromium: se saltea e2e-circuito)"; fi
+r=$(node e2e-bot-rele.mjs 2>&1 | tail -1)
+case "$r" in "TODO OK"*) echo "OK     e2e-bot-rele";; *) echo "FALLA  e2e-bot-rele: $r"; fallas=$((fallas+1));; esac
 echo; [ $fallas -eq 0 ] && echo "TODO OK" || echo "FALLAS: $fallas"
 exit $fallas
