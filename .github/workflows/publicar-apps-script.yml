@@ -20,9 +20,9 @@ on:
   workflow_dispatch:
     inputs:
       clinicas:
-        description: 'Qué clínicas: spa, cos o spa,cos'
+        description: 'Qué publicar: spa, cos, bot-spa (separados por coma)'
         required: true
-        default: 'spa,cos'
+        default: 'spa,cos,bot-spa'
         type: string
 
 permissions:
@@ -49,7 +49,7 @@ jobs:
       - name: ¿Esta clínica va?
         id: va
         env:
-          CLINICAS: ${{ inputs.clinicas || 'spa,cos' }}
+          CLINICAS: ${{ inputs.clinicas || 'spa,cos,bot-spa' }}
         run: |
           case ",$(echo "$CLINICAS" | tr -d ' ')," in *",${{ matrix.clinica }},"*) echo "si=1" >> "$GITHUB_OUTPUT";; *) echo "si=0" >> "$GITHUB_OUTPUT"; echo "No se pidió ${{ matrix.clinica }}";; esac
 
@@ -111,6 +111,7 @@ jobs:
           if [ "${{ matrix.clinica }}" = spa ]; then ESPERO=spadental; else ESPERO=cosmetic; fi
           EN_GOOGLE=$(sed -n "s/^var CLINICA_ID *= *'\([^']*\)'.*/\1/p" "$PRINC" | head -1)
           [ "$EN_GOOGLE" = "$ESPERO" ] || { echo "❌ El proyecto de Google es de «$EN_GOOGLE» y esta clínica es «$ESPERO»: revisá el secreto del ID. No toco nada"; exit 1; }
+          if grep -q "^var BOT_V *=" "$PRINC"; then echo "❌ Ese proyecto es el del BOT, no el del panel: revisá el secreto del ID. No toco nada"; exit 1; fi
           if cmp -s <(tr -d '\r' < "$PRINC") "$GITHUB_WORKSPACE/${{ steps.gs.outputs.gs }}"; then
             echo "✅ Google ya tiene exactamente este código: no hace falta publicar nada"; exit 0; fi
           cp "$GITHUB_WORKSPACE/${{ steps.gs.outputs.gs }}" "$PRINC"
@@ -145,5 +146,126 @@ jobs:
                   ultima = "sin respuesta (%s)" % type(e).__name__
               time.sleep(15)
           print("versión que contesta el servidor:", ultima, "· esperada:", esperada)
+          raise SystemExit(0 if ultima == esperada else 1)
+          PY
+
+  # 🤖 (17/12/2026; dueño: «vos tenés acceso a ese Apps Script, está en mi misma cuenta que los paneles») EL PROYECTO DEL BOT DE LA SPA
+  # («Bot WhatsApp · Spa»). Es otro proyecto de la MISMA cuenta: usa el mismo CLASPRC_JSON y lo encuentra por su nombre (exacto, uno solo),
+  # así no hace falta otro secreto ni poner su ID en el repositorio. Sube SOLO el archivo que tiene «var BOT_V» (el «Instalar» y el
+  # manifiesto no se tocan), con chatbot/dist/bot-spa.gs, y lo pone en su ÚNICA implementación (la dirección /exec que usa el relé no
+  # cambia). Si Google ya tiene ese código, no hace nada. Al final le pregunta al bot qué versión contesta (acción «info»).
+  publicar-bot:
+    needs: publicar
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: ¿El bot va?
+        id: va
+        env:
+          CLINICAS: ${{ inputs.clinicas || 'spa,cos,bot-spa' }}
+        run: |
+          case ",$(echo "$CLINICAS" | tr -d ' ')," in *",bot-spa,"*) echo "si=1" >> "$GITHUB_OUTPUT";; *) echo "si=0" >> "$GITHUB_OUTPUT"; echo "No se pidió el bot";; esac
+      - name: Revisar el .gs del bot
+        if: steps.va.outputs.si == '1'
+        id: gs
+        run: |
+          set -e
+          GS=chatbot/dist/bot-spa.gs
+          cp "$GS" "$RUNNER_TEMP/chk.js" && node --check "$RUNNER_TEMP/chk.js"
+          V=$(sed -n "s/^var BOT_V *= *'\([^']*\)'.*/\1/p" "$GS" | head -1)
+          C=$(sed -n "s/^var CLINICA_ID *= *'\([^']*\)'.*/\1/p" "$GS" | head -1)
+          [ -n "$V" ] || { echo "❌ El .gs del bot no tiene BOT_V"; exit 1; }
+          [ "$C" = spadental ] || { echo "❌ CLINICA_ID del bot es «$C»: no es el de la Spa"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Versión del bot en el repositorio: $V"
+      - name: Encontrar el proyecto del bot y bajarlo (copia de seguridad)
+        if: steps.va.outputs.si == '1'
+        id: gas
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          NOMBRE: 'Bot WhatsApp · Spa'
+        run: |
+          set -e
+          [ -n "$CLASPRC_JSON" ] || { echo "❌ Falta el secreto CLASPRC_JSON"; exit 1; }
+          umask 077
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          if grep -q '"tokens"' "$HOME/.clasprc.json"; then CLASP=@google/clasp@3.4.1; LIST=list-scripts; DEPS=list-deployments; else CLASP=@google/clasp@2.4.2; LIST=list; DEPS=deployments; fi
+          echo "CLASP=$CLASP" >> "$GITHUB_ENV"
+          # la lista de proyectos de la cuenta: «nombre - https://script.google.com/d/ID/edit». Nada de esto se imprime.
+          npx --yes "$CLASP" $LIST > "$RUNNER_TEMP/lista.txt" 2>&1 || true
+          N=$(grep -cF "$NOMBRE - https://script.google.com/d/" "$RUNNER_TEMP/lista.txt" || true)
+          [ "$N" = 1 ] || { echo "❌ Encontré $N proyectos que se llaman «$NOMBRE» (tiene que haber uno solo). No toco nada"; exit 1; }
+          SID=$(grep -F "$NOMBRE - https://script.google.com/d/" "$RUNNER_TEMP/lista.txt" | sed -n 's#.*/d/\([A-Za-z0-9_-]*\)/edit.*#\1#p' | head -1)
+          [ -n "$SID" ] || { echo "❌ No pude leer el ID del proyecto del bot"; exit 1; }
+          echo "::add-mask::$SID"
+          rm -f "$RUNNER_TEMP/lista.txt"
+          mkdir -p "$RUNNER_TEMP/gas" && cd "$RUNNER_TEMP/gas"
+          printf '{"scriptId":"%s"}' "$SID" > .clasp.json
+          npx --yes "$CLASP" pull 2>&1 | sed 's/[A-Za-z0-9_-]\{40,\}/<id>/g'
+          echo "Archivos del proyecto:"; ls -1 | grep -v '^\.clasp\.json$'
+          # la implementación: una sola que no sea @HEAD
+          npx --yes "$CLASP" $DEPS > "$RUNNER_TEMP/deps.txt" 2>&1 || true
+          DEP=$(grep -E '^- [A-Za-z0-9_-]{20,} @[0-9]+' "$RUNNER_TEMP/deps.txt" | awk '{print $2}')
+          ND=$(printf '%s\n' "$DEP" | grep -c . || true)
+          rm -f "$RUNNER_TEMP/deps.txt"
+          [ "$ND" = 1 ] || { echo "❌ El proyecto del bot tiene $ND implementaciones con versión (tiene que haber una sola). No toco nada"; exit 1; }
+          echo "::add-mask::$DEP"
+          echo "dep=$DEP" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/respaldo" && cp -r . "$RUNNER_TEMP/respaldo/" && rm -f "$RUNNER_TEMP/respaldo/.clasp.json"
+      - name: Guardar la copia de seguridad del bot (30 días)
+        if: steps.va.outputs.si == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: respaldo-apps-script-bot-spa
+          path: ${{ runner.temp }}/respaldo
+          retention-days: 30
+      - name: Si cambió, subir y poner en la implementación de siempre
+        if: steps.va.outputs.si == '1'
+        id: sube
+        run: |
+          set -e
+          cd "$RUNNER_TEMP/gas"
+          PRINC=$(grep -l "^var BOT_V *=" -- *.js *.gs 2>/dev/null || true)
+          [ "$(printf '%s\n' "$PRINC" | grep -c .)" = 1 ] || { echo "❌ No encuentro un único archivo con «var BOT_V» en el proyecto: no es el del bot o está partido. No toco nada"; exit 1; }
+          EN_GOOGLE=$(sed -n "s/^var CLINICA_ID *= *'\([^']*\)'.*/\1/p" "$PRINC" | head -1)
+          [ "$EN_GOOGLE" = spadental ] || { echo "❌ El bot de Google es de «$EN_GOOGLE», no de la Spa. No toco nada"; exit 1; }
+          if cmp -s <(tr -d '\r' < "$PRINC") "$GITHUB_WORKSPACE/chatbot/dist/bot-spa.gs"; then
+            echo "✅ Google ya tiene exactamente este código del bot: no hace falta publicar nada"; exit 0; fi
+          cp "$GITHUB_WORKSPACE/chatbot/dist/bot-spa.gs" "$PRINC"
+          npx --yes "$CLASP" push -f 2>&1 | sed 's/[A-Za-z0-9_-]\{40,\}/<id>/g'
+          if [ "$CLASP" = @google/clasp@3.4.1 ]; then VCMD=create-version; else VCMD=version; fi
+          SALIDA=$(npx --yes "$CLASP" $VCMD "bot ${{ steps.gs.outputs.version }}" 2>&1 | sed 's/[A-Za-z0-9_-]\{40,\}/<id>/g')
+          echo "$SALIDA"
+          N=$(echo "$SALIDA" | sed -n 's/.*[Cc]reated version \([0-9][0-9]*\).*/\1/p' | tail -1)
+          [ -n "$N" ] || { echo "❌ No pude leer el número de versión creada"; exit 1; }
+          if [ "$CLASP" = @google/clasp@3.4.1 ]; then
+            npx --yes "$CLASP" update-deployment "${{ steps.gas.outputs.dep }}" -V "$N" -d "bot ${{ steps.gs.outputs.version }}" 2>&1 | sed 's/[A-Za-z0-9_-]\{40,\}/<id>/g'
+          else
+            npx --yes "$CLASP" deploy -i "${{ steps.gas.outputs.dep }}" -V "$N" -d "bot ${{ steps.gs.outputs.version }}" 2>&1 | sed 's/[A-Za-z0-9_-]\{40,\}/<id>/g'
+          fi
+          echo "✅ Versión $N del bot puesta en su implementación de siempre"
+      - name: Preguntarle al bot qué versión contesta
+        if: steps.va.outputs.si == '1'
+        env:
+          DEP: ${{ steps.gas.outputs.dep }}
+          ESPERADA: ${{ steps.gs.outputs.version }}
+        run: |
+          python3 -I - <<'PY'
+          import json, os, time, urllib.request
+          url = "https://script.google.com/macros/s/%s/exec" % os.environ["DEP"]
+          esperada, ultima = os.environ["ESPERADA"], None
+          for i in range(6):
+              try:
+                  req = urllib.request.Request(url, data=json.dumps({"action": "info"}).encode(), headers={"Content-Type": "text/plain;charset=utf-8"})
+                  ultima = json.loads(urllib.request.urlopen(req, timeout=90).read().decode("utf-8", "replace")).get("bot")
+                  if ultima == esperada: break
+              except Exception as e:
+                  ultima = "sin respuesta (%s)" % type(e).__name__
+              time.sleep(15)
+          print("versión del bot que contesta:", ultima, "· esperada:", esperada)
           raise SystemExit(0 if ultima == esperada else 1)
           PY
