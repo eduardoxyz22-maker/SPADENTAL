@@ -138,5 +138,31 @@ OK('9 un audio llega a Claude como «[mandó un audio]»', ia.length === antes +
 /* 10 · lo hablado antes */
 OK('10 Claude ve lo hablado en las últimas 24 h (lo del paciente y lo que contestó el asistente)', /<conversacion>[\s\S]*paciente: ¿Cuánto cuesta el blanqueamiento\?[\s\S]*asistente: [\s\S]*<\/conversacion>/.test(ia[ia.length - 1].b.messages[0].content));
 
+/* 11 · la MISMA pregunta dos veces seguidas («atienen sabado ?» + «atienden sabado ?»): una sola respuesta, sin esperar */
+{
+  const tel = '59170077711', dormidas = [], sleepOrig = s.ctx.Utilities.sleep; s.ctx.Utilities.sleep = ms => dormidas.push(ms);
+  RESP = { categoria: 'ubicacion', urgente: false, resumen: 'Pregunta si atienden el sábado', necesita_persona: false, contestar: true, respuesta: 'Sí, los sábados de 8:30 a 17:00.' };
+  let antesIa = ia.length;
+  entra(tel, 'atienen sabado ?'); entra(tel, 'Atienden sábado?');
+  let filas = bandeja().filter(f => f.tel === tel), msjs = filas.filter(f => f.tipo === 'mensaje' || f.tipo === 'texto'), sal = filas.filter(f => f.tipo === 'salida');
+  OK('11 misma pregunta dos veces: UNA sola consulta a Claude y UNA sola respuesta', ia.length === antesIa + 1 && sal.length === 1, { ia: ia.length - antesIa, sal: sal.length });
+  OK('11 sin esperar nada', dormidas.length === 0, dormidas);
+  OK('11 la repetida queda resuelta (no va a Por responder)', msjs.length === 2 && msjs[1].tipo === 'texto' && /Repitió la misma pregunta/.test(msjs[1].respuesta) && !pend().some(p => p.k && p.k.endsWith(msjs[1].clave)), msjs.map(m => [m.tipo, m.respuesta]));
+  /* mientras Claude piensa la primera, llega la segunda (el caso real): la primera ya está marcada «🧠 …» */
+  const tel3 = '59170077733', claudeOrig = claude; let enVuelo = null, antes3 = ia.length;
+  claude = () => { if (!enVuelo) { enVuelo = (bandeja().find(f => f.tel === tel3 && f.tipo === 'mensaje') || {}).respuesta; entra(tel3, 'atienden sabado??'); } return claudeOrig(); };
+  entra(tel3, 'atienen sabado ?'); claude = claudeOrig;
+  OK('11 en vuelo: la primera dice «🧠 …» y la segunda (llegó mientras tanto) no se contesta', enVuelo === '🧠 …' && ia.length === antes3 + 1 && bandeja().filter(f => f.tel === tel3 && f.tipo === 'salida').length === 1, { enVuelo, ia: ia.length - antes3 });
+  /* preguntas distintas: se contestan las dos */
+  antesIa = ia.length;
+  entra(tel, '¿y cuánto cuesta la limpieza?');
+  OK('11 otra pregunta distinta: sí va a Claude', ia.length === antesIa + 1);
+  /* parecido: lo justo */
+  const P2 = s.ctx.botIaParecido;
+  OK('11 parecido: «hola» = «Hola!!», «atienen sabado» = «atienden sábado»', P2('hola', 'Hola!!') && P2('atienen sabado ?', 'atienden sábado'));
+  OK('11 no parecido: «atienden el sábado?» ≠ «atienden el domingo?», «sí» ≠ «no»', !P2('atienden el sábado?', 'atienden el domingo?') && !P2('sí', 'no'));
+  s.ctx.Utilities.sleep = sleepOrig;
+}
+
 OK('sin salir a la red: todo fue a los simulados', wa.every(e => /^https:\/\/graph\.facebook\.com\//.test(e.url)) && ia.every(e => /^https:\/\/api\.anthropic\.com\/v1\/messages$/.test(e.url)));
 console.log(fallas ? 'FALLAS ' + fallas : 'TODO OK'); process.exit(fallas ? 1 : 0);

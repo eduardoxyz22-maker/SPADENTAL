@@ -16,7 +16,7 @@
    Modos (Ajustes del panel): apagado · simulacion (anota, no manda) ·
    prueba (manda todo a TU número) · real (manda a los pacientes).
    ===================================================================== */
-var BOT_V = '2026-12-22-bot';
+var BOT_V = '2026-12-23-bot';
 var WA_API = 'https://graph.facebook.com/v21.0/';
 var BOT_TOPE_PRUEBA = 5;          // en modo prueba, como mucho 5 mensajes por corrida (a tu número)
 var BOT_HORAS = [8, 20];          // nunca manda fuera de 8:00–20:00 de Bolivia
@@ -324,7 +324,7 @@ function botEntrante(meta) {
       /* cualquier otra cosa: queda anotada para recepción y se le dice adónde escribir (este número es solo de recordatorios) */
       botAnotarMensaje(ctx, texto || m.type || '', '', pacTxt);
       /* 🧠 con Claude encendido (IA_ACTIVA) lo lee Claude y le contesta, DESPUÉS de soltar el candado (ver doPost) */
-      if (habla && botIaPara(tel)) { BOT_IA_COLA.push({ tel: tel, from: m.from, id: m.id, paciente: pacTxt, texto: texto, tipoMsg: m.type || 'text', modo: cb.modo }); hechos.push('mensaje→claude'); return; }
+      if (habla && botIaPara(tel)) { botResponderFila(botHojaWa().getLastRow(), '🧠 …', null); BOT_IA_COLA.push({ tel: tel, from: m.from, id: m.id, paciente: pacTxt, texto: texto, tipoMsg: m.type || 'text', modo: cb.modo }); hechos.push('mensaje→claude'); return; }
       var ya = botColumnas(1, 5).filter(function (f) { return String(f[2]) === 'mensaje' && String(f[4]) === tel && botDiaBo(String(f[0])) === hoy; }).length;
       if (ya <= 1) contestar(m.from, 'Gracias por escribirnos 🙌 Este número es solo para recordatorios.' + (cb.numeroClinica ? ' Para consultas o turnos escríbanos al ' + cb.numeroClinica + '.' : ' Recepción le va a responder por el WhatsApp de la clínica.'));
       hechos.push('mensaje');
@@ -585,7 +585,36 @@ function botIaLimpiar(t, cb) {
   return t.length > 900 ? t.slice(0, 897).replace(/\s+\S*$/, '') + '…' : t;
 }
 /* el mensaje: Claude (sin candado) → se escribe la respuesta y el 🧠 (con candado). Si algo sale mal, la respuesta fija de siempre. */
+/* 17/12/2026 (el dueño mandó «atienen sabado ?» y «atienden sabado ?» seguidos y le llegaron 2 respuestas; «no es mucho
+   8 seg? mejor que analice si la pregunta es la misma»): sin esperar nada. Si el mismo número ya mandó en los últimos
+   2 minutos la MISMA pregunta (igual o casi igual: mayúsculas, tildes, signos y una letra de más o de menos no cuentan),
+   esta no va a Claude ni se contesta: ya la está contestando la primera (la que fue a Claude: «🧠 …» mientras piensa).
+   Si la primera no la contestó Claude (⚠️), la repetida sí va. Preguntas distintas se contestan cada una. */
+var IA_REPETIDO_MS = 2 * 60 * 1000;
+function botIaNorm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9ñ]+/g, ' ').trim(); }
+function botIaParecido(a, b) {
+  a = botIaNorm(a); b = botIaNorm(b); if (!a || !b) return false; if (a === b) return true;
+  if (Math.abs(a.length - b.length) > Math.max(a.length, b.length) * 0.2) return false;
+  var prev = [], cur, i, k; for (k = 0; k <= b.length; k++) prev.push(k);
+  for (i = 1; i <= a.length; i++) { cur = [i]; for (k = 1; k <= b.length; k++) cur.push(Math.min(prev[k] + 1, cur[k - 1] + 1, prev[k - 1] + (a[i - 1] === b[k - 1] ? 0 : 1))); prev = cur; }
+  return prev[b.length] <= Math.max(1, Math.floor(Math.max(a.length, b.length) * 0.2));
+}
+function botIaRepetido(j) {
+  if (j.tipoMsg && j.tipoMsg !== 'text') return null;
+  var filas = botFilasWa(), mia = filas.filter(function (x) { return x.clave === 'msj|' + j.id; })[0];
+  if (!mia) return null;
+  var t0 = Date.parse(mia.ts) || Date.now();
+  return filas.filter(function (x) { return x.tel === j.tel && x.fila < mia.fila && (x.tipo === 'mensaje' || x.tipo === 'texto') && /🧠/.test(x.respuesta || '') && Math.abs(t0 - (Date.parse(x.ts) || 0)) <= IA_REPETIDO_MS && botIaParecido(x.detalle, j.texto); })[0] || null;
+}
 function botIaAtender(j) {
+  if (botIaRepetido(j)) {
+    var lk = LockService.getScriptLock(); try { lk.waitLock(25000); } catch (x) { return 'claude: ocupado'; }
+    try {
+      var g = botFilasWa().filter(function (x) { return x.clave === 'msj|' + j.id; })[0];
+      if (g) { botHojaWa().getRange(g.fila, 3, 1, 1).setValues([['texto']]); botResponderFila(g.fila, botTexto('🧠 Repitió la misma pregunta: se le contesta una sola vez'), null); }
+    } finally { lk.releaseLock(); }
+    return 'claude: pregunta repetida';
+  }
   var cb = botCfgLeer(), clin = botClinica(cb), res = null, fallo = '';
   if (!botIaUso(j.tel, false)) fallo = 'tope de consultas a Claude de hoy';
   else {
