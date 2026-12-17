@@ -208,8 +208,8 @@ la clave NUNCA en el chat ni en el código):
 
 Opcionales: `IA_MODELO` (de fábrica `claude-opus-5-5`), `IA_ESFUERZO` (`low`), `IA_TOPE_DIA` (150 consultas por día),
 `IA_MAX_NUMERO` (8 por número por día). Para ver cómo contesta sin mandarle nada a nadie: elegí la función
-**`probarAsistente`** arriba y tocá ▶ Ejecutar (mirá el registro). Costo aproximado: menos de 1 centavo de dólar por
-mensaje. La política de privacidad ya lo cuenta.
+**`probarAsistente`** arriba y tocá ▶ Ejecutar (mirá el registro). El registro muestra cuánto costó cada respuesta;
+se calcula unos 2 centavos de dólar por mensaje (con el tope de 150 por día, como mucho unos 3 dólares al día). La política de privacidad ya lo cuenta.
 
 ## Costos
 

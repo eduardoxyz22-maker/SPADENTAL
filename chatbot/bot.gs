@@ -534,7 +534,7 @@ function botIaInterpretar(r) {
   if (!j || typeof j !== 'object') return { detalle: o.stop_reason === 'max_tokens' ? 'la respuesta de Claude quedó cortada' : 'Claude no devolvió el JSON esperado' };
   return { ok: true, o: { categoria: IA_CATS.indexOf(String(j.categoria)) >= 0 ? String(j.categoria) : 'otro', urgente: j.urgente === true,
     resumen: String(j.resumen || '').replace(/\s+/g, ' ').trim().slice(0, 200), necesita: j.necesita_persona !== false,
-    contestar: j.contestar !== false, respuesta: String(j.respuesta || '').trim() }, modelo: String(o.model || '') };
+    contestar: j.contestar !== false, respuesta: String(j.respuesta || '').trim() }, modelo: String(o.model || ''), uso: o.usage || null };
 }
 /* lo que sale al paciente: sin enlaces (solo el WhatsApp de la clínica) y sin pasarse de largo */
 function botIaLimpiar(t, cb) {
@@ -583,10 +583,14 @@ function probarAsistente() {
   var manana = botSumaDias(botHoy(), 1);
   var regs = [{ paciente: 'Ana Prueba', celular: '70000000', fecha: manana, hora: '10:30', estado: 'Agendada', profesional: 'Dra. Mirna' },
               { paciente: 'Ana Prueba', celular: '70000000', fecha: '2026-06-10', estado: 'Atendido', servicios: [{ nom: 'Limpieza dental' }] }];
+  var costo = 0;
   ['Hola, ¿a qué hora es mi cita?', 'Cuánto cuesta el blanqueamiento?', 'Me duele mucho una muela desde ayer'].forEach(function (q) {
     var r = botIaLlamar(botIaSistema(clin, cb), botIaContexto({ tel: '59170000000', id: 'prueba', texto: q, tipoMsg: 'text', paciente: 'Ana Prueba' }, regs, []));
-    Logger.log('▶ «' + q + '»\n' + (r.ok ? '🧠 ' + r.o.resumen + ' · ' + r.o.categoria + (r.o.urgente ? ' · URGENTE' : '') + (r.o.necesita ? ' · → recepción' : ' · resuelto') + '\n💬 ' + (r.o.contestar ? botIaLimpiar(r.o.respuesta, cb) : '(no contesta)') : '❌ ' + r.detalle));
+    var u = (r.ok && r.uso) || null, usd = u ? ((Number(u.input_tokens) || 0) + (Number(u.cache_read_input_tokens) || 0) + (Number(u.cache_creation_input_tokens) || 0)) * 4 / 1e6 + (Number(u.output_tokens) || 0) * 20 / 1e6 : 0;
+    if (u) costo += usd;
+    Logger.log('▶ «' + q + '»\n' + (r.ok ? '🧠 ' + r.o.resumen + ' · ' + r.o.categoria + (r.o.urgente ? ' · URGENTE' : '') + (r.o.necesita ? ' · → recepción' : ' · resuelto') + '\n💬 ' + (r.o.contestar ? botIaLimpiar(r.o.respuesta, cb) : '(no contesta)') + (u ? '\n💲 ≈ US$ ' + usd.toFixed(3) + ' (' + r.modelo + ')' : '') : '❌ ' + r.detalle));
   });
+  if (costo) Logger.log('💲 Las 3 preguntas costaron ≈ US$ ' + costo.toFixed(3) + ' (≈ US$ ' + (costo / 3).toFixed(3) + ' por mensaje)');
   Logger.log(botIaActiva() ? '✅ Claude está ENCENDIDO (IA_ACTIVA)' + (botProp('IA_SOLO') ? ' solo para: ' + botProp('IA_SOLO') : '') : 'Claude está apagado: para encenderlo poné IA_ACTIVA = sí en las Propiedades del script');
 }
 
