@@ -196,10 +196,11 @@ jobs:
           if grep -q '"tokens"' "$HOME/.clasprc.json"; then CLASP=@google/clasp@3.4.1; LIST=list-scripts; DEPS=list-deployments; else CLASP=@google/clasp@2.4.2; LIST=list; DEPS=deployments; fi
           echo "CLASP=$CLASP" >> "$GITHUB_ENV"
           # la lista de proyectos de la cuenta: «nombre - https://script.google.com/d/ID/edit». Nada de esto se imprime.
+          # (el proyecto se llama «Bot WhatsApp · Spa.», con punto: se acepta con o sin)
           # --noShorten: sin eso clasp corta el nombre a 20 letras y lo rellena con espacios (y no se encuentra)
           npx --yes "$CLASP" $LIST --noShorten > "$RUNNER_TEMP/lista.txt" 2>&1 || true
           echo "La cuenta tiene $(grep -c 'https://script.google.com/d/' "$RUNNER_TEMP/lista.txt" || true) proyectos en la lista (clasp muestra hasta 50)"
-          awk -v n="$NOMBRE" 'index($0, n) == 1 && substr($0, length(n) + 1) ~ /^ *- https:\/\/script\.google\.com\/d\//' "$RUNNER_TEMP/lista.txt" > "$RUNNER_TEMP/bot.txt"
+          awk -v n="$NOMBRE" 'index($0, n) == 1 && substr($0, length(n) + 1) ~ /^\.? *- https:\/\/script\.google\.com\/d\//' "$RUNNER_TEMP/lista.txt" > "$RUNNER_TEMP/bot.txt"
           N=$(grep -c . "$RUNNER_TEMP/bot.txt" || true)
           [ "$N" = 1 ] || { echo "❌ Encontré $N proyectos que se llaman «$NOMBRE» (tiene que haber uno solo). No toco nada"; exit 1; }
           SID=$(sed -n 's#.*/d/\([A-Za-z0-9_-]*\)/edit.*#\1#p' "$RUNNER_TEMP/bot.txt" | head -1)
