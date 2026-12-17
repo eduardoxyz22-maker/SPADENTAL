@@ -16,7 +16,7 @@
    Modos (Ajustes del panel): apagado · simulacion (anota, no manda) ·
    prueba (manda todo a TU número) · real (manda a los pacientes).
    ===================================================================== */
-var BOT_V = '2026-12-20-bot';
+var BOT_V = '2026-12-21-bot';
 var WA_API = 'https://graph.facebook.com/v21.0/';
 var BOT_TOPE_PRUEBA = 5;          // en modo prueba, como mucho 5 mensajes por corrida (a tu número)
 var BOT_HORAS = [8, 20];          // nunca manda fuera de 8:00–20:00 de Bolivia
@@ -58,6 +58,38 @@ function waPlantilla(tel, nombre, idioma, vars, botones) {
   (botones || []).forEach(function (p, i) { comps.push({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload: String(p).slice(0, 128) }] }); });
   return waLlamar({ messaging_product: 'whatsapp', to: tel, type: 'template', template: { name: nombre, language: { code: idioma || 'es' }, components: comps } });
 }
+/* ---------- la foto de perfil del WhatsApp (17/12/2026; el dueño: «le falta foto de perfil… colocala tú») ----------
+   Una sola vez: el bot la baja de la página publicada y se la pone a SU número con su propio token
+   (subida «resumable» de Meta → handle → whatsapp_business_profile). Queda anotado en FOTO_PERFIL;
+   para cambiarla otra vez se sube la imagen nueva y se cambia BOT_FOTO_V. Como mucho 3 intentos. */
+var BOT_FOTO_V = 'logo-2026-12-17';
+var BOT_FOTO_URL = 'https://eduardoxyz22-maker.github.io/SPADENTAL/chatbot/perfil-spa.png';
+function botFotoPerfil() {
+  if (CLINICA_ID !== 'spadental' || botProp('FOTO_PERFIL') === BOT_FOTO_V) return 'ya está';
+  var P = PropertiesService.getScriptProperties(), n = Number(botProp('FOTO_INTENTOS_' + BOT_FOTO_V)) || 0;
+  if (n >= 3) return 'sin intentos';
+  P.setProperty('FOTO_INTENTOS_' + BOT_FOTO_V, String(n + 1));
+  var token = botProp('WA_TOKEN'), phone = botProp('WA_PHONE_ID');
+  if (!token || !phone) return 'faltan WA_TOKEN o WA_PHONE_ID';
+  function err(paso, r) { var t = ''; try { var j = JSON.parse(r.getContentText() || '{}'); t = (j.error && (j.error.error_user_msg || j.error.message)) || ''; } catch (e) {} P.setProperty('FOTO_PERFIL_ERR', (paso + ' · HTTP ' + r.getResponseCode() + ' ' + t).slice(0, 200)); return 'error'; }
+  var img = UrlFetchApp.fetch(BOT_FOTO_URL, { muteHttpExceptions: true });
+  if (img.getResponseCode() !== 200) return err('bajar la imagen', img);
+  var bytes = img.getBlob().getBytes(), o = { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + token } };
+  var appId = botProp('WA_APP_ID');
+  if (!appId) { var ra = UrlFetchApp.fetch(WA_API + 'app', o); if (ra.getResponseCode() !== 200) return err('averiguar la app', ra); appId = String(JSON.parse(ra.getContentText()).id || ''); }
+  var r1 = UrlFetchApp.fetch(WA_API + appId + '/uploads?file_name=perfil.png&file_type=image/png&file_length=' + bytes.length, { method: 'post', muteHttpExceptions: true, headers: o.headers });
+  if (r1.getResponseCode() !== 200) return err('abrir la subida', r1);
+  var up = String(JSON.parse(r1.getContentText()).id || '');
+  var r2 = UrlFetchApp.fetch(WA_API + up, { method: 'post', muteHttpExceptions: true, contentType: 'application/octet-stream', payload: bytes, headers: { Authorization: 'OAuth ' + token, file_offset: '0' } });
+  if (r2.getResponseCode() !== 200) return err('subir la imagen', r2);
+  var h = String(JSON.parse(r2.getContentText()).h || '');
+  var r3 = UrlFetchApp.fetch(WA_API + phone + '/whatsapp_business_profile', { method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: o.headers,
+    payload: JSON.stringify({ messaging_product: 'whatsapp', profile_picture_handle: h }) });
+  if (r3.getResponseCode() !== 200) return err('poner la foto', r3);
+  P.setProperty('FOTO_PERFIL', BOT_FOTO_V); P.deleteProperty('FOTO_PERFIL_ERR');
+  return 'puesta';
+}
+
 function waTexto(tel, texto) { return waLlamar({ messaging_product: 'whatsapp', to: tel, type: 'text', text: { body: String(texto).slice(0, 1000) } }); }
 
 /* ---------- la corrida (cada hora) ----------
@@ -128,7 +160,8 @@ function botCorrer(opts) {
 /* el activador llama a esta cada hora; manda desde la hora elegida en Ajustes (así, cambiar la hora no pide reinstalar,
    y una cita para mañana que se agenda a la tarde también recibe su aviso) */
 function botTexto(v) { v = String(v == null ? '' : v); return /^[=+\-@]/.test(v) ? "'" + v : v; }
-function botDiario() { var cb = botCfgLeer(); if (botHoraBolivia() < cb.hora) return { nota: 'todavía no: manda desde las ' + cb.hora }; return botCorrer({}); }
+function botDiario() { try { botFotoPerfil(); } catch (e) { PropertiesService.getScriptProperties().setProperty('FOTO_PERFIL_ERR', String(e && e.message || e).slice(0, 200)); }
+  var cb = botCfgLeer(); if (botHoraBolivia() < cb.hora) return { nota: 'todavía no: manda desde las ' + cb.hora }; return botCorrer({}); }
 
 /* una cita, leída de la hoja sin escribir nada (el bot NUNCA escribe en la hoja de atenciones) */
 function botLeerCita(id) {
@@ -599,7 +632,7 @@ function probarAsistente() {
 var BOT_DOPOST_PANEL = doPost;
 doPost = function (e) {
   var b = {}; try { b = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) { b = {}; }
-  if (b.action === 'info') return json({ ok: true, bot: BOT_V, version: VERSION_SCRIPT, claude: botIaActiva() });
+  if (b.action === 'info') return json({ ok: true, bot: BOT_V, version: VERSION_SCRIPT, claude: botIaActiva(), foto: botProp('FOTO_PERFIL') || botProp('FOTO_PERFIL_ERR') || 'pendiente' });
   if (b.action !== 'waEntrante') return json({ ok: false, error: 'solo_bot' });
   var sec = botProp('WA_RELAY_SECRET');
   if (!sec || b.secreto !== sec) return json({ ok: false, error: 'secreto' });

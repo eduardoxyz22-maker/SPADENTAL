@@ -228,7 +228,7 @@ el bot no le escribe más.
 ## Cuando se cambia el código
 
 - Cambios en `bot-panel.gs` o `bot.gs` → `sh chatbot/armar.sh` (actualiza los dos Apps Script de los
-  paneles y `dist/`), pruebas (`tests/auditoria/e2e-bot.js`, `e2e-bot-fase1.js`, `e2e-bot-panel.js`, `e2e-bot-tab.js`, `e2e-bot-claude.js`, `e2e-bot-rele.mjs`), y
+  paneles y `dist/`), pruebas (`tests/auditoria/e2e-bot.js`, `e2e-bot-fase1.js`, `e2e-bot-panel.js`, `e2e-bot-tab.js`, `e2e-bot-claude.js`, `e2e-bot-foto.js`, `e2e-bot-rele.mjs`), y
   publicar: el bot de la Spa sale solo con la rama `publicar-apps-script` (trabajo «publicar-bot»: lo encuentra por
   su nombre, «Bot WhatsApp · Spa», y lo pone en su misma implementación). Si no, pegar `dist/bot-*.gs` a mano
   (**Implementar › Administrar implementaciones › editar › Nueva versión**, así la URL no cambia).
