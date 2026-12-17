@@ -21809,16 +21809,21 @@ try{
     else if(c.pacs.length>1)tags.push('👤 '+c.pacs.slice(0,3).join(', '));
     c.pend.forEach(function(p){if(p.tipo==='turno'&&p.turno)tags.push('📅 '+diaCorto(p.turno.fecha)+' '+p.turno.hora+(p.ocupado?' · ⚠ ya ocupada':''));
       else if(p.fecha&&(p.tipo==='repro'||p.tipo==='recep'))tags.push('📅 Cita del '+fmtF(p.fecha).slice(0,5))});
+    /* registrado en el panel: su próxima cita (o que no tiene) */
+    var prox=existe?(DATA||[]).filter(function(r){return r.estado==='Agendada'&&(r.fecha||'')>=hoyISO()&&keyPac(r.paciente)===keyPac(c.nombre)})
+      .sort(function(a,b){return (a.fecha+(a.hora||''))<(b.fecha+(b.hora||''))?-1:1})[0]:null;
+    if(existe)tags.push(prox?'📅 Próxima cita: '+diaCorto(prox.fecha)+(prox.hora?' '+prox.hora:''):'📅 Sin cita agendada');
     if(!c.prueba&&c.tel)tags.push('📱 '+cel(c.tel));
     return '<div class="card md-bt-c'+(c.est==='pend'?' pend':'')+(urg?' urg':'')+'" data-tel="'+esc(c.tel)+'">'+
-      '<div class="md-bt-h"><i class="md-bt-av" aria-hidden="true">'+(c.prueba?'🧪':esc(ini(nom)))+'</i>'+
+      '<div class="md-bt-h"><i class="md-bt-av" aria-hidden="true">'+(c.prueba?'🧪':c.nombre?esc(ini(nom)):'👤')+'</i>'+
       '<div class="md-bt-n"><b>'+esc(mdLindo(nom))+'</b><span class="mini">'+esc(sub)+'</span></div>'+
       '<span class="pill md-bt-cat '+c.chip[1]+'" title="'+esc(c.chip[0])+'">'+esc(c.chip[0])+'</span></div>'+
       '<div class="md-bt-hilo">'+(c.ev.length>MAX&&!todas?'<button type="button" class="md-bt-mas" onclick="mdBotTabTodas('+i+')">Ver los '+(c.ev.length-MAX)+' mensajes anteriores</button>':'')+hilo(ev)+'</div>'+
       '<div class="md-bt-pie">'+(urg?'<p class="md-bt-aviso">🚨 Llamalo ahora. Cuando esté resuelto, tocá «✓ Ya lo atendí».</p>':'')+
       (tags.length?'<div class="md-bt-tags">'+tags.map(function(t){return '<span>'+esc(t)+'</span>'}).join('')+'</div>':'')+
       '<div class="md-bt-acc">'+
-      (ag?'<button type="button" class="btn sec sm" onclick="mdBotTabAgendar('+i+')">📅 Agendar'+(ag.turno?' '+esc(ag.turno.hora):'')+'</button>':'')+
+      (ag?'<button type="button" class="btn sec sm" onclick="mdBotTabAgendar('+i+')">📅 Agendar'+(ag.turno?' '+esc(ag.turno.hora):'')+'</button>':
+        (existe&&!prox?'<button type="button" class="btn sec sm" onclick="mdBotTabCita('+i+')">📅 Agendar</button>':''))+
       (existe?'<button type="button" class="btn sec sm" onclick="mdBotTabAbrir('+i+')">👤 Abrir paciente</button>':'')+
       (c.tel&&!c.prueba?'<a class="btn sec sm" target="_blank" rel="noopener" href="'+esc(waLink(cel(c.tel),'Hola '+pila+' 👋 '))+'">💬 Escribirle</a>':'')+
       (c.pend.length?'<button type="button" class="btn sm md-bt-ok" onclick="mdBotTabListo('+i+')">✓ Ya lo atendí</button>':'')+'</div></div></div>'}
@@ -21863,6 +21868,11 @@ try{
   window.mdBotTabAjustes=function(){show('config'); try{mdAjGrupo('md-aj-msj')}catch(e){} setTimeout(function(){var c=$('#md-bot'); if(c)c.scrollIntoView({behavior:'smooth',block:'start'})},250)};
   window.mdBotTabAgendar=function(i){var c=TAB_L[i]; if(!c)return; var p=c.pend.filter(function(x){return x.tipo==='turno'||x.tipo==='agendar'})[0]; if(!p)return;
     show('cita'); mdWaPendAgendar(WA_PEND.indexOf(p))};
+  /* «📅 Agendar» de un paciente registrado que no tiene cita: abre la cita nueva con su nombre y celular */
+  window.mdBotTabCita=function(i){var c=TAB_L[i]; if(!c||!c.nombre)return;
+    show('cita'); if(typeof mdAgendarAbrir==='function')mdAgendarAbrir();
+    var set=function(id,v){var el=$(id); if(!el||!v)return; el.value=v; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}))};
+    set('#q-paciente',c.nombre); if($('#q-cel')&&!$('#q-cel').value)set('#q-cel',cel(c.tel))};
   window.mdBotTabListo=function(i){var c=TAB_L[i]; if(!c||!c.pend.length)return;
     if(!CONNECTED){toast('Sin conexión: probá en un rato',1); return}
     var ks=c.pend.map(function(p){return p.k});

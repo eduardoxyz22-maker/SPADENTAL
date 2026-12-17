@@ -102,6 +102,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   T1 = await tarjetas(D);
   OK('1 «Resueltos por el bot»: Carla (escribió y lo entendió), Ana (tocó Confirmo) y la baja', T1.length === 3 && T1.some(t => /Carla/.test(t.n) && /Confirmó/.test(t.chip)) && T1.some(t => /Ana/.test(t.n) && /Confirmó/.test(t.chip)) && T1.some(t => /Baja/i.test(t.chip)), T1.map(t => [t.n, t.chip]));
   const car = T1.find(t => /Carla/.test(t.n)).t;
+  OK('1 Ana (registrada): su próxima cita en la tarjeta', /Próxima cita: jue 17\/12 15:30/.test(T1.find(t => /Ana/.test(t.n)).t), T1.find(t => /Ana/.test(t.n)).t.slice(-200));
   OK('1 Carla: su texto, «El bot lo anotó: Confirmó ✅» y la respuesta del bot, en ese orden', /sí, confirmo 👍[\s\S]*El bot lo anotó: Confirmó ✅[\s\S]*¡Gracias Carla!/.test(car), car.slice(0, 500));
   await D.click('#md-bt-filtros label:nth-child(3)'); await D.waitForTimeout(300);
   T1 = await tarjetas(D);
@@ -117,11 +118,19 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('1 en Ajustes › «Lo último», lo que contestó el bot se lee con su texto', await D.evaluate(async () => { show('config'); await new Promise(r => setTimeout(r, 900)); const t = ($('#md-bot-band') || {}).innerText || ''; show('bot'); return /Contestó el bot/.test(t) && /le contestó/.test(t) && /Ya le avisamos a recepción/.test(t); }));
   await D.waitForTimeout(800); await D.click('#md-bt-filtros label:nth-child(3)'); await D.waitForTimeout(300);
   OK('1 el desconocido aparece con su número (sin nombre) y «Escribió»', T1.some(t => t.n === '62834000' && /Escribió/.test(t.chip)), T1.map(t => t.n));
+  OK('1 el desconocido lleva 👤 en el círculo (no la primera cifra)', await D.evaluate(() => { const c = [...document.querySelectorAll('#v-bot .md-bt-c')].find(c => c.querySelector('.md-bt-n b').innerText === '62834000'); return !!c && c.querySelector('.md-bt-av').innerText === '👤'; }));
   /* capturas */
   if (FOTOS) { await D.click('#md-bt-filtros label:nth-child(1)'); await D.waitForTimeout(300); await D.evaluate(() => window.scrollTo(0, 0));
     await D.screenshot({ path: path.join(FOTOS, 'bot-tab-pc-' + (SPA ? 'spa' : 'cos') + '.png'), fullPage: false });
     await D.click('#md-bt-filtros label:nth-child(3)'); await D.waitForTimeout(300);
     await D.screenshot({ path: path.join(FOTOS, 'bot-tab-pc-todo-' + (SPA ? 'spa' : 'cos') + '.png'), fullPage: true }); }
+  /* Hilda está registrada pero sin cita: lo dice y tiene «📅 Agendar» que abre la cita con su nombre */
+  await D.click('#md-bt-filtros label:nth-child(1)'); await D.waitForTimeout(300);
+  OK('1 Hilda (registrada, sin cita): «Sin cita agendada» y «Agendar»', await D.evaluate(() => { const c = [...document.querySelectorAll('#v-bot .md-bt-c')].find(c => /Hilda/.test(c.innerText)); return /Sin cita agendada/.test(c.innerText) && [...c.querySelectorAll('button')].some(b => /Agendar/.test(b.innerText)); }));
+  await D.evaluate(() => { const c = [...document.querySelectorAll('#v-bot .md-bt-c')].find(c => /Hilda/.test(c.innerText)); [...c.querySelectorAll('button')].find(b => /Agendar/.test(b.innerText)).click(); });
+  await D.waitForTimeout(500);
+  OK('1 «Agendar» de Hilda abre la cita nueva con su nombre y celular', await D.evaluate(() => $('#v-cita').classList.contains('on') && /Hilda Ficticia Dolor/.test(($('#q-paciente') || {}).value || '') && /70077777/.test(($('#q-cel') || {}).value || '')), await D.evaluate(() => [($('#q-paciente') || {}).value, ($('#q-cel') || {}).value]));
+  await D.evaluate(() => show('bot')); await D.waitForTimeout(400);
   /* Listo y Agendar */
   await D.click('#md-bt-filtros label:nth-child(1)'); await D.waitForTimeout(300);
   await D.evaluate(() => { const c = [...document.querySelectorAll('#v-bot .md-bt-c')].find(c => /Hilda/.test(c.innerText)); [...c.querySelectorAll('button')].find(b => /Ya lo atendí/.test(b.innerText)).click(); });
