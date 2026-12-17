@@ -36,6 +36,9 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   /* Ana: recordatorio, tocó «Confirmo», el bot le contestó */
   fila({ clave: 'cita|bc1|2026-12-17', tipo: 'cita', paciente: 'Ana Ficticia Confirma', tel: '59170011111' }, 'real', 'respondido', 'recordatorio_cita', ['Ana', cl(), 'jueves 17/12', '15:30 h'], '', '2026-12-16T13:00:00Z', 'Confirmó ✅', '2026-12-16T13:12:00Z', 'wamid.a');
   fila({ clave: 'sal|59170011111', tipo: 'salida', paciente: 'Ana Ficticia Confirma', tel: '59170011111' }, 'real', 'bot', '', '', '¡Gracias Ana! Su cita queda confirmada. Le esperamos en ' + CL + ' 🦷', '2026-12-16T13:12:00Z');
+  /* 🧠 Ana pregunta algo y Claude lo resuelve solo */
+  fila({ clave: 'msj|ia1', tipo: 'texto', paciente: 'Ana Ficticia Confirma', tel: '59170011111' }, 'real', 'recibido', '', '', '¿con qué doctora es?', '2026-12-16T14:00:00Z', '🧠 Pregunta con quién es su cita', '2026-12-16T14:00:05Z');
+  fila({ clave: 'sal|59170011111', tipo: 'salida', paciente: 'Ana Ficticia Confirma', tel: '59170011111' }, 'real', 'bot', '', '', 'Hola Ana 😊 Su cita del jueves 17/12 a las 15:30 es con la Dra. Mirna.', '2026-12-16T14:00:06Z');
   /* Bea: pidió reprogramar → para recepción */
   fila({ clave: 'cita|bc2|2026-12-17', tipo: 'cita', paciente: 'Bea Ficticia Reprograma', tel: '59170022222' }, 'real', 'respondido', 'recordatorio_cita', ['Bea', cl(), 'jueves 17/12', '11:00 h'], '', '2026-12-16T13:00:30Z', 'Pidió reprogramar ↺', '2026-12-16T14:40:00Z', 'wamid.b');
   /* Carla: escribió «sí, confirmo» y el bot lo entendió */
@@ -100,8 +103,9 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   /* filtros */
   await D.click('#md-bt-filtros label:nth-child(2)'); await D.waitForTimeout(300);
   T1 = await tarjetas(D);
-  OK('1 «Resueltos por el bot»: Carla (escribió y lo entendió), Ana (tocó Confirmo) y la baja', T1.length === 3 && T1.some(t => /Carla/.test(t.n) && /Confirmó/.test(t.chip)) && T1.some(t => /Ana/.test(t.n) && /Confirmó/.test(t.chip)) && T1.some(t => /Baja/i.test(t.chip)), T1.map(t => [t.n, t.chip]));
+  OK('1 «Resueltos por el bot»: Carla (escribió y lo entendió), Ana (tocó Confirmo) y la baja', T1.length === 3 && T1.some(t => /Carla/.test(t.n) && /Confirmó/.test(t.chip)) && T1.some(t => /Ana/.test(t.n) && /Lo resolvió el bot/.test(t.chip)) && T1.some(t => /Baja/i.test(t.chip)), T1.map(t => [t.n, t.chip]));
   const car = T1.find(t => /Carla/.test(t.n)).t;
+  OK('1 Ana: lo que entendió Claude (🧠) al medio y su respuesta', /¿con qué doctora es\?[\s\S]*🧠 Pregunta con quién es su cita[\s\S]*Su cita del jueves 17\/12 a las 15:30 es con la Dra\. Mirna/.test(T1.find(t => /Ana/.test(t.n)).t), T1.find(t => /Ana/.test(t.n)).t.slice(0, 600));
   OK('1 Ana (registrada): su próxima cita en la tarjeta', /Próxima cita: jue 17\/12 15:30/.test(T1.find(t => /Ana/.test(t.n)).t), T1.find(t => /Ana/.test(t.n)).t.slice(-200));
   OK('1 Carla: su texto, «El bot lo anotó: Confirmó ✅» y la respuesta del bot, en ese orden', /sí, confirmo 👍[\s\S]*El bot lo anotó: Confirmó ✅[\s\S]*¡Gracias Carla!/.test(car), car.slice(0, 500));
   await D.click('#md-bt-filtros label:nth-child(3)'); await D.waitForTimeout(300);

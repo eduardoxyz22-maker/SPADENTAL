@@ -184,6 +184,33 @@ Para apagarlo en cualquier momento: **Apagado** y Guardar. Efecto inmediato.
 - Si un paciente le escribe otra cosa al número del bot, le contesta una vez que escriba al número de la
   clínica (el que pongas en «Número de la clínica para escribir») y queda anotado en «Lo último».
 
+## 🧠 Claude lee y contesta (fase 2, como en Multiespumas)
+
+Lo que el paciente escribe y el bot no entiende con sus reglas fijas lo lee **Claude** (la IA de Anthropic) con los
+datos de ESE paciente (sus citas, su última atención) y lo hablado en las últimas 24 h, y le contesta. En la
+pestaña 🤖 Bot aparece al medio lo que entendió (🧠). Si con la respuesta quedó resuelto (preguntó a qué hora es
+su cita, agradeció), la tarjeta dice «🤖 Lo resolvió el bot»; si hace falta una persona (agendar, cambiar, un
+precio, una queja), va a «Por responder». Lo urgente (dolor, sangrado), BAJA, los botones y confirmar o
+reprogramar la cita del recordatorio siguen con las reglas fijas: ahí Claude no interviene.
+
+🚫 Claude **no** agenda, ni mueve, ni cancela, ni confirma citas, ni da diagnósticos, remedios ni precios: deriva a
+recepción. Si algo sale mal (sin clave, sin crédito, no contesta, tope del día) sale la respuesta fija de siempre.
+
+**Encenderlo** (en el proyecto «Bot WhatsApp · Spa» › ⚙️ Configuración del proyecto › Propiedades del script;
+la clave NUNCA en el chat ni en el código):
+
+| Propiedad | Valor |
+|---|---|
+| `ANTHROPIC_API_KEY` | la clave de https://console.anthropic.com (Settings › API keys) |
+| `IA_ACTIVA` | `sí` (vacío = apagado, como antes) |
+| `IA_SOLO` | `62166628` para probar solo con tu número; después se borra y contesta a todos |
+| `IA_INFO` | (opcional) dirección, horario de atención y cómo llegar: lo que Claude puede contar |
+
+Opcionales: `IA_MODELO` (de fábrica `claude-opus-5-5`), `IA_ESFUERZO` (`low`), `IA_TOPE_DIA` (150 consultas por día),
+`IA_MAX_NUMERO` (8 por número por día). Para ver cómo contesta sin mandarle nada a nadie: elegí la función
+**`probarAsistente`** arriba y tocá ▶ Ejecutar (mirá el registro). Costo aproximado: menos de 1 centavo de dólar por
+mensaje. La política de privacidad ya lo cuenta.
+
 ## Costos
 
 Meta cobra **por mensaje enviado con plantilla**, según la categoría y el país del paciente:
@@ -201,8 +228,9 @@ el bot no le escribe más.
 ## Cuando se cambia el código
 
 - Cambios en `bot-panel.gs` o `bot.gs` → `sh chatbot/armar.sh` (actualiza los dos Apps Script de los
-  paneles y `dist/`), pruebas (`tests/auditoria/e2e-bot.js`, `e2e-bot-fase1.js`, `e2e-bot-panel.js`, `e2e-bot-tab.js`, `e2e-bot-rele.mjs`), y
-  volver a pegar `dist/bot-*.gs` en cada proyecto del bot (**Implementar › Administrar implementaciones ›
-  editar › Nueva versión**, así la URL no cambia).
+  paneles y `dist/`), pruebas (`tests/auditoria/e2e-bot.js`, `e2e-bot-fase1.js`, `e2e-bot-panel.js`, `e2e-bot-tab.js`, `e2e-bot-claude.js`, `e2e-bot-rele.mjs`), y
+  publicar: el bot de la Spa sale solo con la rama `publicar-apps-script` (trabajo «publicar-bot»: lo encuentra por
+  su nombre, «Bot WhatsApp · Spa», y lo pone en su misma implementación). Si no, pegar `dist/bot-*.gs` a mano
+  (**Implementar › Administrar implementaciones › editar › Nueva versión**, así la URL no cambia).
 - Cuando se publica una versión nueva del Apps Script del panel, conviene volver a pegar también el del
   bot, para que lean la planilla igual.

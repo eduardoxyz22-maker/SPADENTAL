@@ -21716,7 +21716,7 @@ try{
     feliz_cumple:['¡Feliz cumpleaños, {1}! 🎂 Todo el equipo de {2} le desea un día hermoso, lleno de sonrisas.',[]]};
   var CHIP={urgente:['🚨 Urgente','bad'],repro:['↺ Pidió reprogramar','warn'],turno:['📅 Aceptó un turno','ok'],agendar:['📅 Quiere agendar','info'],
     recep:['💬 Quiere hablar con recepción','info'],mensaje:['💬 Escribió','info'],numero:['⚠️ No le llega','warn'],confirmo:['✅ Confirmó','ok'],
-    no:['🙅 Ahora no',''],baja:['🚫 Pidió la baja','warn'],cambio:['La cita ya había cambiado',''],texto:['💬 Escribió','info'],espera:['⏳ Sin respuesta','']};
+    no:['🙅 Ahora no',''],baja:['🚫 Pidió la baja','warn'],cambio:['La cita ya había cambiado',''],texto:['🤖 Lo resolvió el bot','ok'],espera:['⏳ Sin respuesta','']};
   var RESUELVE_BOT={confirmo:1,no:1,baja:1,cambio:1,texto:1};
   var TAB={filtro:'',todas:{}};
   var veBot=function(){return ROL!=='pauta'&&!esDoctora()};
@@ -21748,7 +21748,10 @@ try{
           ev(esc2?{lado:'nota',r:2,ts:f.respuestaTs,cl:cl,txt:'El bot lo anotó: '+f.respuesta.replace(/\s*\(escribió\)\s*$/,'')}:
             {lado:'in',r:1,ts:f.respuestaTs,cl:cl,toque:true,txt:f.respuesta})}}
       else if(f.tipo==='mensaje'||f.tipo==='texto'){var u=/^🚨/.test(f.respuesta);
-        ev({lado:'in',r:1,cl:f.tipo==='texto'?'texto':(u?'urgente':'mensaje'),urg:u,txt:f.detalle||'(sin texto)'})}
+        ev({lado:'in',r:1,cl:f.tipo==='texto'?'texto':(u?'urgente':'mensaje'),urg:u,txt:f.detalle||'(sin texto)'});
+        /* 🧠 lo que entendió Claude (o por qué no contestó): al medio, como en Multiespumas */
+        var ia=/🧠\s*([\s\S]*)$/.exec(f.respuesta||'');
+        if(ia)ev({lado:'nota',r:2,ts:f.respuestaTs||f.ts,txt:'🧠 '+ia[1]}); else if(/^⚠️ Claude/.test(f.respuesta||''))ev({lado:'nota',r:2,ts:f.respuestaTs||f.ts,txt:f.respuesta})}
       else if(f.tipo==='salida')ev({lado:'out',r:3,bot:true,st:f.estado,txt:String(f.detalle||'').replace(/^no salió \(.*?\): /,''),et:'🤖 el bot contestó',est:f.estado==='error'?'no salió':'',mal:f.estado==='error',
         det:f.estado==='error'?(String(f.detalle).match(/^no salió \((.*?)\): /)||[])[1]:''});
       else if(f.tipo==='pregunta')ev({lado:'out',r:3,bot:true,st:f.estado,txt:f.detalle,et:'🤖 el bot preguntó',est:f.estado==='error'?'no salió':'',mal:f.estado==='error'});
@@ -21812,7 +21815,7 @@ try{
     /* registrado en el panel: su próxima cita (o que no tiene) */
     var prox=existe?(DATA||[]).filter(function(r){return r.estado==='Agendada'&&(r.fecha||'')>=hoyISO()&&keyPac(r.paciente)===keyPac(c.nombre)})
       .sort(function(a,b){return (a.fecha+(a.hora||''))<(b.fecha+(b.hora||''))?-1:1})[0]:null;
-    if(existe)tags.push(prox?'📅 Próxima cita: '+diaCorto(prox.fecha)+(prox.hora?' '+prox.hora:''):'📅 Sin cita agendada');
+    if(existe&&!(prox&&c.pend.some(function(p){return p.fecha===prox.fecha})))tags.push(prox?'📅 Próxima cita: '+diaCorto(prox.fecha)+(prox.hora?' '+prox.hora:''):'📅 Sin cita agendada');
     if(!c.prueba&&c.tel)tags.push('📱 '+cel(c.tel));
     return '<div class="card md-bt-c'+(c.est==='pend'?' pend':'')+(urg?' urg':'')+'" data-tel="'+esc(c.tel)+'">'+
       '<div class="md-bt-h"><i class="md-bt-av" aria-hidden="true">'+(c.prueba?'🧪':c.nombre?esc(ini(nom)):'👤')+'</i>'+
