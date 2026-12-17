@@ -194,7 +194,10 @@ setCfg({ modo: 'real' });
 const cbx = s.ctx.botCfgLeer(); cbx.panel = { clinica: 'Clínica Ficticia', ctrlLimpiezaMeses: 6, ctrlOrtoDias: 30 }; s.ctx.botCfgEscribir(cbx);
 sv({ id: 'w1', fecha: '2026-12-18', paciente: 'Rita Nombre Clinica', celular: '73022222', estado: 'Agendada' });
 OK('10b el mensaje lleva el nombre de la clínica que está en Ajustes del panel', (s.ctx.botCandidatos('2026-12-17', s.ctx.botCfgLeer()).find(c => c.citaId === 'w1') || { vars: [] }).vars[1] === 'Clínica Ficticia');
-/* 11 · instalar */
+/* 11 · instalar (sin SHEET_ID no toca nada: si no, el panel crea una planilla nueva y vacía) */
+s.ctx.instalarBot();
+OK('11 sin la propiedad SHEET_ID, instalarBot no instala nada', triggers.length === 0, triggers);
+P.setProperty('SHEET_ID', 'planilla-ficticia');
 s.ctx.instalarBot();
 OK('11 instalarBot crea UN activador, cada hora', triggers.length === 1 && triggers[0].f === 'botDiario' && triggers[0].cada === 1, triggers);
 s.ctx.instalarBot();
@@ -215,6 +218,38 @@ setCfg({ modo: 'real', tope: 1 }); enviados.length = 0;
 ahora = '2026-12-18T20:05:00Z'; s.ctx.botDiario(); ahora = '2026-12-18T21:05:00Z'; s.ctx.botDiario();
 OK('11b el tope es por DÍA: con tope 1, dos corridas mandan 1', enviados.length === 1, enviados.length);
 setCfg({ tope: 60 });
+/* 11c · prueba: solo le contesta a TU número; lo que contesta queda en la bandeja (tipo «salida») sin cambiar quién recibe qué */
+['si', 'sí', 'Si', 'SI', ' Sí '].forEach(v => { P.setProperty('WA_PRINCIPAL', v); OK('11c WA_PRINCIPAL «' + v + '» vale', s.ctx.botPrincipal() === true); });
+P.setProperty('WA_PRINCIPAL', 'no'); OK('11c WA_PRINCIPAL «no» no vale', s.ctx.botPrincipal() === false);
+P.setProperty('WA_PRINCIPAL', 'Sí');
+setCfg({ modo: 'prueba' }); enviados.length = 0;
+entra([{ from: '59178888801', id: 'pq1', type: 'text', text: { body: 'Hola' } }]);
+OK('11c en prueba, a un desconocido NO le contesta (pero queda anotado)', enviados.length === 0 && bandeja().some(f => f.clave === 'msj|pq1') && !bandeja().some(f => f.tipo === 'salida' && f.tel === '59178888801'));
+entra([{ from: '59176543210', id: 'pq2', type: 'text', text: { body: 'Hola' } }]);
+const sal1 = bandeja().filter(f => f.tipo === 'salida' && f.tel === '59176543210');
+OK('11c en prueba, a TU número sí le contesta, y la respuesta queda en la bandeja', enviados.length === 1 && enviados[0].b.to === '59176543210' && sal1.length === 1 && sal1[0].estado === 'bot' && sal1[0].modo === 'prueba' && /solo para recordatorios/.test(sal1[0].detalle) && !sal1[0].wamid, sal1);
+setCfg({ modo: 'real' }); enviados.length = 0;
+sv({ id: 'zs1', fecha: '2026-06-12', paciente: 'Zoe Salida Control', celular: '73099999', estado: 'Atendido', servicios: srv('Limpieza dental') });
+const zoeAntes = s.ctx.botCandidatos('2026-12-18', s.ctx.botCfgLeer()).some(c => c.paciente === 'Zoe Salida Control' && c.tipo === 'control');
+entra([{ from: '59173099999', id: 'pq3', type: 'text', text: { body: 'hola, una consulta' } }]);
+const salZ = bandeja().filter(f => f.tipo === 'salida' && f.tel === '59173099999');
+OK('11c encendido: le contesta y anota la respuesta (sin id de Meta: entregado/leído no la tocan)', enviados.length === 1 && salZ.length === 1 && salZ[0].modo === 'real' && salZ[0].estado === 'bot' && !salZ[0].wamid, salZ);
+OK('11c la respuesta del bot NO cuenta como «el mensaje del día»: Zoe sigue recibiendo su control', zoeAntes && s.ctx.botCandidatos('2026-12-18', s.ctx.botCfgLeer()).some(c => c.paciente === 'Zoe Salida Control' && c.tipo === 'control'), zoeAntes);
+const pendZ = s.ctx.botMarcarLista(lista()).filter(p => p.tel === '59173099999');
+OK('11c «Por responder»: solo lo que escribió Zoe (la respuesta del bot no aparece)', pendZ.length === 1 && pendZ[0].tipo === 'mensaje' && pendZ[0].texto === 'hola, una consulta', pendZ);
+/* probarBot: su recordatorio queda en la bandeja y «Confirmo» desde tu número lo marca */
+setCfg({ modo: 'prueba' }); enviados.length = 0;
+s.ctx.probarBot();
+const pb = bandeja().filter(f => /^cita\|prueba\|/.test(f.clave)).pop();
+OK('11c probarBot manda a tu número y deja su fila en la bandeja', enviados.length === 1 && enviados[0].b.to === '59176543210' && pb && pb.estado === 'prueba' && pb.modo === 'prueba' && pb.tel === '59176543210' && pb.wamid === 'wamid.' + nWa, pb);
+entra([{ from: '59176543210', id: 'pq5', type: 'button', context: { id: pb.wamid }, button: { payload: 'PRUEBA:' + CID + ':CONF|prueba' } }]);
+OK('11c tocar «Confirmo» en la prueba la marca «Confirmó ✅» (y el bot te contesta)', /^Confirmó/.test(bandeja().find(f => f.fila === pb.fila).respuesta) && enviados.length === 2, bandeja().find(f => f.fila === pb.fila));
+setCfg({ modo: 'real' });
+const fallaAntes = falla; falla = true;
+entra([{ from: '59173099998', id: 'pq4', type: 'text', text: { body: 'hola' } }]);
+falla = fallaAntes;
+const salE = bandeja().filter(f => f.tipo === 'salida' && f.tel === '59173099998');
+OK('11c si la respuesta no sale, queda «error» con el motivo', salE.length === 1 && salE[0].estado === 'error' && /^no salió/.test(salE[0].detalle), salE);
 
 /* 12 · lo que ve el panel (el Apps Script del panel, sin permisos nuevos) */
 const pg = gsServer(PANEL_GS); pg.ctx.Date = s.ctx.Date;

@@ -21524,10 +21524,10 @@ try{
   var BOT={datos:null,cargando:false,err:''};
   var MODOS=[['apagado','Apagado','No manda nada.'],['simulacion','Simulación','No manda nada: anota acá abajo qué habría mandado. Para probar sin riesgo.'],
     ['prueba','Prueba','Manda como mucho 5 mensajes, todos a TU número de prueba (no a pacientes).'],['real','Encendido','Manda a los pacientes desde la hora elegida. Revisa cada hora hasta las 20, por si agendan una cita para mañana.']];
-  var TIPO={cita:'📅 Cita',control:'🪥 Control',cumple:'🎂 Cumpleaños',mensaje:'💬 Escribió',texto:'💬 Escribió',respuesta:'💬 Contestó',baja:'🚫 Pidió la baja',pregunta:'❓ Le preguntó',lista:'🗓 Le ofreció horarios',bloqueo:'🔕 Sin promociones'};
+  var TIPO={cita:'📅 Cita',control:'🪥 Control',cumple:'🎂 Cumpleaños',mensaje:'💬 Escribió',texto:'💬 Escribió',respuesta:'💬 Contestó',baja:'🚫 Pidió la baja',pregunta:'❓ Le preguntó',lista:'🗓 Le ofreció horarios',bloqueo:'🔕 Sin promociones',salida:'🤖 Contestó el bot'};
   var DIAS=['','Lun','Mar','Mié','Jue','Vie','Sáb'];
   var diaCorto=function(f){return DOW[parseISO(f).getDay()].slice(0,3).toLowerCase()+' '+fmtF(f).slice(0,5)};
-  var EST={simulado:['info','simulado'],enviado:['lime','enviado'],entregado:['lime','entregado'],leido:['ok','leído'],respondido:['ok','contestó'],error:['bad','no salió'],fallido:['bad','no llegó'],recibido:['info','recibido'],prueba:['info','a tu número'],enviando:['info','saliendo'],fallo:['bad','no llegó'],omitido:['','para la hora siguiente'],baja:['warn','no recibe más'],bloqueo:['warn','solo citas']};
+  var EST={simulado:['info','simulado'],enviado:['lime','enviado'],entregado:['lime','entregado'],leido:['ok','leído'],respondido:['ok','contestó'],error:['bad','no salió'],fallido:['bad','no llegó'],recibido:['info','recibido'],prueba:['info','a tu número'],enviando:['info','saliendo'],fallo:['bad','no llegó'],omitido:['','para la hora siguiente'],baja:['warn','no recibe más'],bloqueo:['warn','solo citas'],bot:['ok','le contestó']};
   var ERR={sin_permiso:'Solo la dueña cambia el chatbot 🔐',modo_invalido:'Ese modo no existe',numero_invalido:'El número de prueba no parece un celular (ej. 70012345)',
     falta_numero_prueba:'Para el modo Prueba poné primero tu número de prueba',accion_desconocida:'Falta actualizar el Apps Script del panel para usar el chatbot',
     clave_de_fabrica:'Con la clave de fábrica no se cambia el chatbot: poné tu clave propia en Ajustes',
@@ -21560,6 +21560,7 @@ try{
       if(r&&r.ok){BOT.datos=r; BOT.err=''} else BOT.err=ERR[r&&r.error]||('No se pudo leer el chatbot'+(r&&r.error?' ('+r.error+')':''));
       pintar()},function(){BOT.cargando=false; BOT.err='Sin conexión: probá de nuevo en un rato.'; pintar()})};
   function pintar(){
+    try{mdBotTabPintar()}catch(e){}
     var el=$('#md-bot-cuerpo'); if(!el)return; visible();
     if(BOT.err&&!BOT.datos){el.innerHTML='<p class="mini">'+esc(BOT.err)+'</p><div class="row-btn"><button class="btn sec sm" onclick="mdBotCargar()">Probar de nuevo</button></div>'; return}
     var D=BOT.datos; if(!D){el.innerHTML='<p class="mini">Cargando…</p>'; return}
@@ -21601,7 +21602,7 @@ try{
     var bandeja='<h3 class="md-aj-sub">Lo último</h3>'+
       (band.length?'<div class="tw"><table id="md-bot-band" style="min-width:480px"><tbody>'+band.map(function(f){var e=EST[f.estado]||['',f.estado];
         return '<tr><td class="mini">'+esc(hora(f.ts))+'</td><td>'+(TIPO[f.tipo]||esc(f.tipo))+'</td><td>'+esc(f.paciente||cel(f.tel))+'</td><td><span class="pill '+e[0]+'">'+esc(e[1])+'</span>'+
-          (f.modo==='prueba'?' <span class="mini">prueba</span>':'')+'</td><td>'+(f.respuesta?'<b>'+esc(f.respuesta)+'</b>':(f.estado==='error'?'<span class="mini">'+esc(f.detalle)+'</span>':''))+'</td></tr>'}).join('')+'</tbody></table></div>':
+          (f.modo==='prueba'?' <span class="mini">prueba</span>':'')+'</td><td>'+(f.respuesta?'<b>'+esc(f.respuesta)+'</b>':(f.estado==='error'||f.tipo==='salida'?'<span class="mini">'+esc(String(f.detalle||'').slice(0,120))+'</span>':''))+'</td></tr>'}).join('')+'</tbody></table></div>':
         '<p class="mini">Todavía no mandó nada.</p>');
     el.innerHTML=est+form+lista+bandeja+(BOT.err?'<p class="mini" style="color:var(--clay)">'+esc(BOT.err)+'</p>':'');
     var g=$('#md-bot-guardar'); if(g)g.onclick=guardar}
@@ -21701,19 +21702,200 @@ try{
   window.mdWaPendListo=function(i){var p=(WA_PEND||[])[i]; if(!p)return;
     if(!CONNECTED){toast('Sin conexión: probá en un rato',1); return}
     api('botListo',null,undefined,undefined,{clave:p.k}).then(function(r){
-      if(r&&r.ok){WA_PEND=WA_PEND.filter(function(x){return x.k!==p.k}); mdWaPendPintar(); toast('Listo ✅')}
+      if(r&&r.ok){WA_PEND=WA_PEND.filter(function(x){return x.k!==p.k}); mdWaPendPintar(); mdBotTabPintar(); toast('Listo ✅')}
       else toast(ERR[r&&r.error]||'No se pudo marcar',1)},function(){toast('Sin conexión: probá en un rato',1)})};
+  /* ---------- 🤖 Bot: las conversaciones del WhatsApp del bot (17/12/2026) ----------
+     Una tarjeta por celular, con lo que mandó el bot y lo que contestó el paciente, en orden. Arriba, cuántos
+     resolvió solo y cuántos esperan a recepción; «Por responder» es lo mismo que en 📅 Citas (lo calcula el
+     servidor). Los recordatorios de prueba van a tu número: se juntan en la conversación de tu número. */
+  var PLANT={recordatorio_cita:['Hola {1} 👋\nLe recordamos su cita en {2}:\n📅 {3}\n🕐 {4}\n¿Nos confirma que viene? Toque un botón.',['Confirmo','Reprogramar','Recepción']],
+    propuesta_control:['Hola {1} 😊 En {2} ya le toca su {3}. Tenemos libre el {4} a las {5}. ¿Le sirve ese horario?',['Sí, me sirve','Otro horario','Ahora no']],
+    control_pendiente:['Hola {1} 😊 En {2} ya le toca su {3}. ¿Quiere que le reservemos un horario?',['Quiero agendar','Ahora no']],
+    feliz_cumple:['¡Feliz cumpleaños, {1}! 🎂 Todo el equipo de {2} le desea un día hermoso, lleno de sonrisas.',[]]};
+  var CHIP={urgente:['🚨 Urgente','bad'],repro:['↺ Pidió reprogramar','warn'],turno:['📅 Aceptó un turno','ok'],agendar:['📅 Quiere agendar','info'],
+    recep:['💬 Quiere hablar con recepción','info'],mensaje:['💬 Escribió','info'],numero:['⚠️ No le llega','warn'],confirmo:['✅ Confirmó','ok'],
+    no:['🙅 Ahora no',''],baja:['🚫 Pidió la baja','warn'],cambio:['La cita ya había cambiado',''],texto:['💬 Escribió','info'],espera:['⏳ Sin respuesta','']};
+  var RESUELVE_BOT={confirmo:1,no:1,baja:1,cambio:1,texto:1};
+  var TAB={filtro:'',todas:{}};
+  var veBot=function(){return ROL!=='pauta'&&!esDoctora()};
+  function plantTxt(f){var p=PLANT[f.plantilla], v=[]; try{v=JSON.parse(f.variables||'[]')}catch(e){}
+    if(!p)return {t:(f.plantilla?'«'+f.plantilla+'» ':'')+v.join(' · '),b:[]};
+    return {t:p[0].replace(/\{(\d)\}/g,function(_,n){var x=v[n-1]; return x!=null&&x!==''?String(x):'…'}),b:p[1]}}
+  function clase(t){t=String(t||'');
+    return /^🚨/.test(t)?'urgente':/^Pidió reprogramar/.test(t)?'repro':/^(Aceptó el turno|Eligió el turno)/.test(t)?'turno':
+      /^(Quiere agendar|Pidió otro horario|Aceptó, pero)/.test(t)?'agendar':/^Quiere hablar con recepción/.test(t)?'recep':
+      /^Confirmó/.test(t)?'confirmo':/^Ahora no/.test(t)?'no':/^Tocó/.test(t)?'cambio':''}
+  var dia7=function(ts){return String(ts||'')>=new Date(Date.now()-7*864e5).toISOString()};
+  /* el nombre de cada celular, de las atenciones (por si el bot no lo sabía: alguien que escribió sin recordatorio) */
+  function nombresPorTel(){var o={}, f={};
+    (DATA||[]).forEach(function(r){var t=telWa(r.celular); if(!t||!r.paciente)return; if(!f[t]||(r.fecha||'')>=f[t]){f[t]=r.fecha||''; o[t]=String(r.paciente).trim()}}); return o}
+  function convs(){
+    var D=BOT.datos||{}, np=String((D.bot||{}).numeroPrueba||''), filas=(D.bandeja||[]).slice().reverse(), por={}, L=[], noms=nombresPorTel();
+    filas.forEach(function(f){
+      if(f.tipo==='ajuste'||f.estado==='omitido')return;
+      var plant=/^(cita|control|cumple)$/.test(f.tipo), k=(f.modo==='prueba'&&plant&&np)?np:String(f.tel||''); if(!k)return;
+      var c=por[k]; if(!c){c=por[k]={tel:k,ev:[],pac:'',pacs:[],prueba:!!np&&k===np,real:false}; L.push(c)}
+      if(f.modo==='real')c.real=true;
+      if(f.paciente&&f.paciente.indexOf(' / ')<0){if(!(c.prueba&&plant))c.pac=f.paciente; if(c.pacs.indexOf(f.paciente)<0)c.pacs.push(f.paciente)}
+      var ev=function(o){o.ts=o.ts||f.ts; c.ev.push(o)};
+      if(plant){var p=plantTxt(f), e=EST[f.estado]||['',f.estado];
+        ev({lado:'out',r:0,txt:p.t,bts:p.b,et:'📋 '+(TIPO[f.tipo]||f.tipo).replace(/^\S+\s/,'')+(f.modo==='prueba'&&c.prueba?' de prueba · '+(f.paciente||''):''),
+          est:f.estado==='fallo'?'no llegó':f.estado==='simulado'?'simulación: no se mandó':e[1],mal:/^(fallo|error)$/.test(f.estado),
+          det:f.estado==='fallo'?f.respuesta:f.estado==='error'?f.detalle:''});
+        if(f.respuesta&&f.estado!=='fallo'){var cl=clase(f.respuesta), esc2=/\(escribió\)\s*$/.test(f.respuesta);
+          ev(esc2?{lado:'nota',r:2,ts:f.respuestaTs,cl:cl,txt:'El bot lo anotó: '+f.respuesta.replace(/\s*\(escribió\)\s*$/,'')}:
+            {lado:'in',r:1,ts:f.respuestaTs,cl:cl,toque:true,txt:f.respuesta})}}
+      else if(f.tipo==='mensaje'||f.tipo==='texto'){var u=/^🚨/.test(f.respuesta);
+        ev({lado:'in',r:1,cl:f.tipo==='texto'?'texto':(u?'urgente':'mensaje'),urg:u,txt:f.detalle||'(sin texto)'})}
+      else if(f.tipo==='salida')ev({lado:'out',r:3,bot:true,txt:String(f.detalle||'').replace(/^no salió \(.*?\): /,''),et:'🤖 el bot contestó',est:f.estado==='error'?'no salió':'',mal:f.estado==='error',
+        det:f.estado==='error'?(String(f.detalle).match(/^no salió \((.*?)\): /)||[])[1]:''});
+      else if(f.tipo==='pregunta')ev({lado:'out',r:3,bot:true,txt:f.detalle,et:'🤖 el bot preguntó',est:f.estado==='error'?'no salió':'',mal:f.estado==='error'});
+      else if(f.tipo==='lista')ev({lado:'out',r:3,bot:true,et:'🤖 el bot ofreció horarios',est:f.estado==='error'?'no salió':'',mal:f.estado==='error',
+        txt:'Estos horarios están libres: '+String(f.detalle||'').split(/,\s*/).filter(Boolean).map(function(x){var q=x.split(' '); return /^\d{4}-/.test(q[0])?diaCorto(q[0])+' '+(q[1]||''):x}).join(' · ')});
+      else if(f.tipo==='baja'){ev({lado:'in',r:1,cl:'baja',txt:f.detalle||'BAJA'}); ev({lado:'nota',r:2,txt:'Pidió la baja: no recibe más recordatorios'})}
+      else if(f.tipo==='bloqueo')ev({lado:'nota',r:2,txt:'Meta: dejó de recibir promociones (solo le llegan las citas)'});
+      else if(f.tipo==='respuesta')ev({lado:'in',r:1,toque:true,cl:clase(f.detalle),txt:f.detalle});
+      else ev({lado:'nota',r:2,txt:(TIPO[f.tipo]||f.tipo)+(f.detalle?' · '+f.detalle:'')})});
+    var pend=(WA_PEND||[]).filter(function(p){return !resuelto(p)});
+    /* lo que espera a recepción pero ya no entra en lo último que trae el servidor: una tarjeta con lo que se sabe */
+    pend.forEach(function(p){var k=String(p.tel||''); if(!k||por[k])return;
+      var c=por[k]={tel:k,ev:[],pac:String(p.paciente||'').trim(),pacs:[],prueba:false,real:true}; L.push(c);
+      c.ev.push({lado:'in',r:1,ts:p.ts,cl:p.tipo==='urgente'?'urgente':p.tipo==='repro'?'repro':p.tipo==='turno'?'turno':p.tipo==='agendar'?'agendar':p.tipo==='recep'?'recep':'mensaje',
+        urg:p.tipo==='urgente',txt:p.texto||((PI[p.tipo]||[])[1])||'Escribió'})});
+    L.forEach(function(c){
+      c.ev.sort(function(a,b){return a.ts<b.ts?-1:a.ts>b.ts?1:a.r-b.r});
+      c.ult=c.ev.length?c.ev[c.ev.length-1].ts:'';
+      var cl=c.ev.filter(function(e){return e.cl}), u=cl[cl.length-1];
+      c.entro=c.ev.some(function(e){return e.lado==='in'}); c.entro7=c.ev.some(function(e){return e.lado==='in'&&dia7(e.ts)});
+      c.pend=pend.filter(function(p){return p.tel===c.tel}); c.po=c.pend.length?pend.indexOf(c.pend[0]):1e9;
+      c.nombre=c.prueba?'Tu número de prueba':(c.pac||noms[c.tel]||'');
+      if(c.pend.length){c.est='pend'; c.chip=PI[c.pend[0].tipo]?[PI[c.pend[0].tipo][0]+' '+PI[c.pend[0].tipo][1],PI[c.pend[0].tipo][2]]:CHIP.mensaje}
+      else if(!u&&!c.entro){var o=c.ev.filter(function(e){return e.lado==='out'&&!e.bot}).pop()||{};
+        c.est='espera'; c.chip=o.mal?['⚠️ No salió','bad']:/^simulaci/.test(o.est||'')?['🧪 Simulado','info']:CHIP.espera}
+      else if(!u){c.est='bot'; c.chip=CHIP.texto}
+      else if(RESUELVE_BOT[u.cl]){c.est='bot'; c.chip=CHIP[u.cl]}
+      else {c.est=c.real&&!c.prueba?'recep':'prueba'; c.chip=CHIP[u.cl]||CHIP.mensaje}});
+    /* lo de recepción primero, en el orden del servidor (lo urgente arriba); después, lo más nuevo */
+    return L.sort(function(a,b){return a.po-b.po||(a.ult<b.ult?1:a.ult>b.ult?-1:0)})}
+  function burbuja(e){
+    var cls='md-bt-m '+e.lado+(e.bot?' bot':'')+(e.urg||e.cl==='urgente'?' urg':'')+(e.mal?' mal':'');
+    if(e.lado==='nota')return '<div class="'+cls+'"><div class="md-bt-b">'+esc(e.txt)+' · '+esc(hora(e.ts))+'</div></div>';
+    return '<div class="'+cls+'"><div class="md-bt-b">'+(e.toque?'<span class="md-bt-toque">tocó</span> ':'')+esc(e.txt)+
+      (e.bts&&e.bts.length?'<div class="md-bt-bts">'+e.bts.map(function(x){return '<span>'+esc(x)+'</span>'}).join('')+'</div>':'')+'</div>'+
+      '<div class="md-bt-t">'+[e.et,hora(e.ts),e.est].filter(Boolean).map(esc).join(' · ')+(e.det?' <b>'+esc(String(e.det).slice(0,140))+'</b>':'')+'</div></div>'}
+  function tarjeta(c,i){
+    var MAX=8, todas=TAB.todas[c.tel], ev=todas?c.ev:c.ev.slice(-MAX), nom=c.nombre||cel(c.tel), pila=String(c.nombre||'').split(/\s+/)[0]||'';
+    var p0=c.pend[0], ag=c.pend.filter(function(p){return p.tipo==='turno'||p.tipo==='agendar'})[0];
+    var existe=c.nombre&&!c.prueba&&(DATA||[]).some(function(r){return keyPac(r.paciente)===keyPac(c.nombre)});
+    var sub=c.prueba?(c.pacs.length?'Pruebas de: '+c.pacs.slice(0,4).join(', ')+(c.pacs.length>4?'…':''):'Lo que mandaste o te mandó el bot'):cel(c.tel);
+    return '<div class="card md-bt-c'+(c.est==='pend'?' pend':'')+'" data-tel="'+esc(c.tel)+'">'+
+      '<div class="md-bt-h"><i class="md-bt-av md-av'+(mdHash(nom)%6)+'" aria-hidden="true">'+(c.prueba?'🧪':esc(nom.charAt(0).toUpperCase()))+'</i>'+
+      '<div class="md-bt-n"><b>'+esc(mdLindo(nom))+'</b><span class="mini">'+esc(sub)+' · '+esc(hora(c.ult))+'</span></div>'+
+      '<span class="pill '+c.chip[1]+'">'+esc(c.chip[0])+'</span></div>'+
+      (c.ev.length>MAX&&!todas?'<button type="button" class="md-bt-mas" onclick="mdBotTabTodas('+i+')">Ver los '+(c.ev.length-MAX)+' mensajes anteriores</button>':'')+
+      '<div class="md-bt-hilo">'+ev.map(burbuja).join('')+'</div>'+
+      (c.est==='pend'&&p0&&p0.tipo==='urgente'?'<p class="md-bt-aviso">🚨 Llamalo ahora. Cuando esté resuelto, tocá «✓ Listo».</p>':'')+
+      '<div class="md-bt-acc">'+
+      (ag?'<button type="button" class="btn sm" onclick="mdBotTabAgendar('+i+')">📅 Agendar'+(ag.turno?' '+esc(ag.turno.hora):'')+'</button>':'')+
+      (existe?'<button type="button" class="btn sec sm" onclick="mdBotTabAbrir('+i+')">👤 Abrir paciente</button>':'')+
+      (c.tel&&!c.prueba?'<a class="btn sec sm" target="_blank" rel="noopener" href="'+esc(waLink(cel(c.tel),'Hola '+pila+' 👋 '))+'">💬 Escribirle</a>':'')+
+      (c.pend.length?'<button type="button" class="btn sec sm" onclick="mdBotTabListo('+i+')">✓ Listo</button>':'')+'</div></div>'}
+  var TAB_L=[];
+  window.mdBotTabPintar=function(){
+    var v=$('#v-bot'); navBot(); if(!v||!v.classList.contains('on'))return;
+    var D=BOT.datos;
+    if(!D){v.innerHTML='<div class="card"><h2 class="md-h">🤖 Bot de WhatsApp</h2><p class="mini">'+esc(BOT.err||'Cargando…')+'</p>'+
+      (BOT.err?'<div class="row-btn"><button class="btn sec sm" onclick="mdBotCargar()">Probar de nuevo</button></div>':'')+'</div>'; return}
+    var b=D.bot||{}, m=MODOS.filter(function(x){return x[0]===b.modo})[0]||MODOS[0], L=TAB_L=convs();
+    var n={pend:0,bot:0,todo:L.length}; L.forEach(function(c){if(c.est==='pend')n.pend++; if(c.est==='bot'&&c.entro)n.bot++});
+    if(!TAB.filtro)TAB.filtro=n.pend?'pend':'todo';
+    var V=L.filter(function(c){return TAB.filtro==='todo'||(TAB.filtro==='pend'?c.est==='pend':c.est==='bot'&&c.entro)});
+    /* el servidor trae lo último (200 filas): si no alcanza para 7 días, se dice desde cuándo */
+    var B=D.bandeja||[], viejo=B.length?B[B.length-1].ts:'', desde=B.length>=200&&dia7(viejo)?'Desde el '+esc(hora(viejo))+':':'Últimos 7 días:';
+    var mand=(D.bandeja||[]).filter(function(f){return /^(cita|control|cumple)$/.test(f.tipo)&&/^(prueba|enviado|entregado|leido|respondido)$/.test(f.estado)&&dia7(f.ts)}).length;
+    var cont=L.filter(function(c){return c.entro7}), solo=cont.filter(function(c){return c.est==='bot'}).length;
+    var aviso=b.modo==='prueba'?'Modo <b>Prueba</b>: los recordatorios van a tu número'+(b.numeroPrueba?' ('+esc(cel(b.numeroPrueba))+')':'')+' y el bot solo te contesta a vos. «Por responder» se llena cuando esté Encendido.':
+      b.modo==='simulacion'?'Modo <b>Simulación</b>: no manda nada; acá ves qué habría mandado.':
+      b.modo==='apagado'?'El bot está <b>apagado</b>: anota lo que llega pero no contesta.':'';
+    v.innerHTML='<div class="card md-bt-cab"><div class="md-bt-cab-t"><h2 class="md-h md-h-verde"><span class="md-h-i" aria-hidden="true">🤖</span>Bot de WhatsApp</h2>'+
+      '<div class="md-bt-cab-b"><span class="pill '+(b.modo==='real'?'ok':b.modo==='apagado'?'':'info')+'">'+esc(m[1])+'</span>'+
+      '<button class="btn sec sm" onclick="mdBotCargar()">↻ Actualizar</button>'+(duena()?'<button class="btn sec sm" onclick="mdBotTabAjustes()">⚙️ Ajustes del bot</button>':'')+'</div></div>'+
+      '<p class="md-bt-res" id="md-bt-res">'+desde+' el bot mandó <b>'+mand+'</b> '+(mand===1?'recordatorio':'recordatorios')+' · <b>'+cont.length+'</b> le '+(cont.length===1?'escribió':'escribieron')+' · '+
+      '<span class="md-bt-solo">resolvió solo <b>'+solo+'</b></span> · <b>'+n.pend+'</b> '+(n.pend===1?'espera':'esperan')+' a recepción</p>'+
+      (aviso?'<p class="hint md-bt-modo">'+aviso+'</p>':'')+
+      '<div class="seg lime" id="md-bt-filtros">'+[['pend','Por responder',n.pend],['bot','Resueltos por el bot',n.bot],['todo','Todo',n.todo]].map(function(x){
+        return '<label><input type="radio" name="md-bt-f" value="'+x[0]+'"'+(TAB.filtro===x[0]?' checked':'')+'><span>'+x[1]+' <em>'+x[2]+'</em></span></label>'}).join('')+'</div>'+
+      (BOT.err?'<p class="mini" style="color:var(--clay);margin:8px 0 0">'+esc(BOT.err)+'</p>':'')+'</div>'+
+      (V.length?'<div class="md-bt-grid">'+V.map(function(c){return tarjeta(c,L.indexOf(c))}).join('')+'</div>':
+        '<div class="card"><p class="empty" style="margin:0">'+(TAB.filtro==='pend'?'✅ Nada por responder.'+(b.modo!=='real'?' (Con el bot en '+esc(m[1])+', mirá «Todo».)':''):
+          TAB.filtro==='bot'?'Todavía no hay conversaciones que el bot haya resuelto solo.':'Todavía no hay mensajes.')+'</p></div>');
+    mdQ(v,'input[name="md-bt-f"]').forEach(function(r){r.onchange=function(){TAB.filtro=r.value; mdBotTabPintar()}});
+    /* cada conversación abre en lo más nuevo (abajo), como en WhatsApp */
+    mdQ(v,'.md-bt-hilo').forEach(function(h){h.scrollTop=h.scrollHeight})};
+  function navBot(){var p=$('#nav-bot'); if(!p)return;
+    var t={}; (WA_PEND||[]).forEach(function(x){if(!resuelto(x))t[x.tel||x.k]=1}); var n=Object.keys(t).length;
+    p.textContent=n; p.style.display=n&&veBot()?'':'none'}
+  window.mdBotTabTodas=function(i){var c=TAB_L[i]; if(!c)return; TAB.todas[c.tel]=1; mdBotTabPintar()};
+  window.mdBotTabAbrir=function(i){var c=TAB_L[i]; if(c&&c.nombre)verPaciente(c.nombre)};
+  window.mdBotTabAjustes=function(){show('config'); try{mdAjGrupo('md-aj-msj')}catch(e){} setTimeout(function(){var c=$('#md-bot'); if(c)c.scrollIntoView({behavior:'smooth',block:'start'})},250)};
+  window.mdBotTabAgendar=function(i){var c=TAB_L[i]; if(!c)return; var p=c.pend.filter(function(x){return x.tipo==='turno'||x.tipo==='agendar'})[0]; if(!p)return;
+    show('cita'); mdWaPendAgendar(WA_PEND.indexOf(p))};
+  window.mdBotTabListo=function(i){var c=TAB_L[i]; if(!c||!c.pend.length)return;
+    if(!CONNECTED){toast('Sin conexión: probá en un rato',1); return}
+    var ks=c.pend.map(function(p){return p.k});
+    Promise.all(ks.map(function(k){return api('botListo',null,undefined,undefined,{clave:k})})).then(function(rs){
+      var ok=rs.filter(function(r){return r&&r.ok}).length;
+      WA_PEND=(WA_PEND||[]).filter(function(x){return ks.indexOf(x.k)<0||!(rs[ks.indexOf(x.k)]||{}).ok}); mdWaPendPintar(); mdBotTabPintar();
+      if(ok===ks.length)toast('Listo ✅'); else toast(ERR[(rs.filter(function(r){return !r||!r.ok})[0]||{}).error]||'No se pudo marcar',1)},
+      function(){toast('Sin conexión: probá en un rato',1)})};
+  function tabMontar(){
+    if($('#v-bot'))return; var ref=document.querySelector('header nav button[data-v="agenda"]'), cfg=$('#v-config'); if(!ref||!cfg)return;
+    var b=document.createElement('button'); b.setAttribute('data-v','bot'); b.innerHTML='🤖 Bot <span class="pill bad" id="nav-bot" style="display:none">0</span>';
+    b.onclick=function(){show('bot')}; ref.insertAdjacentElement('afterend',b);
+    var s=document.createElement('section'); s.className='view'; s.id='v-bot'; cfg.insertAdjacentElement('beforebegin',s);
+    try{MD_NAV_I.bot='M4 5h16a1 1 0 011 1v10a1 1 0 01-1 1H10l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1zM8.5 11h0M12 11h0M15.5 11h0'; mdIconosNav()}catch(e){}}
+  (function(){var st=document.createElement('style'); st.textContent=
+    'body.rol-equipo nav button[data-v="bot"],body.rol-pauta nav button[data-v="bot"],body.rol-equipo #v-bot,body.rol-pauta #v-bot{display:none !important}'+
+    '.md-bt-cab-t{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.md-bt-cab-t h2{margin:0}'+
+    '.md-bt-cab-b{display:flex;gap:6px;align-items:center;flex-wrap:wrap}'+
+    '.md-bt-res{font-size:16px;line-height:1.5;margin:12px 0 8px}.md-bt-solo{background:var(--lime-sf);border:1px solid var(--lime-bd);border-radius:99px;padding:1px 9px;white-space:nowrap}'+
+    '.md-bt-modo{margin:0 0 10px}#md-bt-filtros em{font-style:normal;opacity:.7;margin-left:2px}'+
+    '.md-bt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:14px;align-items:start}.md-bt-grid>.card{margin:0}'+
+    '.md-bt-c.pend{border-left:4px solid var(--warn)}'+
+    '.md-bt-h{display:flex;gap:10px;align-items:center;margin-bottom:10px}.md-bt-n{flex:1;min-width:0;display:flex;flex-direction:column}.md-bt-n b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'+
+    '.md-bt-av{width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800}'+
+    '.md-bt-h .pill{white-space:nowrap;flex:0 0 auto}'+
+    '.md-bt-hilo{display:flex;flex-direction:column;gap:8px;background:color-mix(in srgb,var(--lime) 7%,var(--paper,#FAFBF6));border:1px solid var(--line);border-radius:14px;padding:10px;max-height:420px;overflow:auto}'+
+    '.md-bt-m{display:flex;flex-direction:column;max-width:86%}.md-bt-m.in{align-self:flex-start}.md-bt-m.out{align-self:flex-end;align-items:flex-end}'+
+    '.md-bt-b{padding:8px 11px;border-radius:14px;white-space:pre-line;line-height:1.4;font-size:14px;overflow-wrap:anywhere}'+
+    '.md-bt-m.in .md-bt-b{background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}'+
+    '.md-bt-m.out .md-bt-b{background:color-mix(in srgb,var(--lime) 24%,var(--panel));border-bottom-right-radius:4px}'+
+    '.md-bt-m.out.bot .md-bt-b{background:color-mix(in srgb,var(--info) 13%,var(--panel))}'+
+    '.md-bt-m.urg .md-bt-b{border:1.5px solid var(--clay);background:color-mix(in srgb,var(--clay) 12%,var(--panel))}'+
+    '.md-bt-m.mal .md-bt-b{opacity:.75;border:1px dashed var(--clay)}'+
+    '.md-bt-m.nota{align-self:center;max-width:96%}.md-bt-m.nota .md-bt-b{background:none;font-size:12px;color:var(--gray);padding:0 6px;text-align:center}'+
+    '.md-bt-t{font-size:11.5px;color:var(--gray);margin:3px 4px 0}.md-bt-t b{color:var(--clay);font-weight:600}'+
+    '.md-bt-toque{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--gray)}'+
+    '.md-bt-bts{display:flex;gap:4px;flex-wrap:wrap;margin-top:7px}.md-bt-bts span{font-size:12px;border:1px solid var(--lime-bd);border-radius:99px;padding:2px 9px;background:var(--panel)}'+
+    '.md-bt-mas{display:block;margin:0 auto 6px;background:none;border:0;color:var(--info);font:inherit;font-size:13px;cursor:pointer;text-decoration:underline}'+
+    '.md-bt-aviso{margin:8px 0 0;font-weight:700;color:var(--clay)}'+
+    '.md-bt-acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.md-bt-acc .btn{text-decoration:none}'+
+    '@media(max-width:560px){.md-bt-h{flex-wrap:wrap}.md-bt-n{flex:1 1 calc(100% - 48px)}.md-bt-n b{white-space:normal}.md-bt-h .pill{margin-left:48px}.md-bt-res{font-size:15px}}';
+    document.head.appendChild(st)})();
   /* el servidor manda «Por responder» con la lista de atenciones */
   if(typeof api==='function'){var _api=api; api=function(a){var pr=_api.apply(this,arguments);
-    if(a==='list'&&pr&&pr.then)pr.then(function(r){try{if(r&&r.ok&&Array.isArray(r.waPend)){WA_PEND=r.waPend; pendMontar(); mdWaPendPintar()}}catch(e){}},function(){});
+    if(a==='list'&&pr&&pr.then)pr.then(function(r){try{if(r&&r.ok&&Array.isArray(r.waPend)){WA_PEND=r.waPend; pendMontar(); mdWaPendPintar(); mdBotTabPintar()}}catch(e){}},function(){});
     return pr}}
   (function(){var st=document.createElement('style'); st.textContent=
     '.md-wp-it{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}.md-wp-it:first-child{border-top:0}'+
     '.md-wp-i{font-size:20px;line-height:1.3;width:26px;text-align:center}.md-wp-c{flex:1;min-width:0}.md-wp-c .mini{margin-top:2px}'+
     '.md-wp-b{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.md-wp-b .btn{text-decoration:none}';
     document.head.appendChild(st)})();
-  var _show=show; show=function(v){var r=_show.apply(this,arguments); try{if(v==='config'){montar(); visible(); pintar(); mdBotCargar()} if(v==='cita'){pendMontar(); mdWaPendPintar()}}catch(e){} return r};
-  try{montar(); visible(); pendMontar()}catch(e){if(window.console)console.error('chatbot',e)}
+  var _show=show; show=function(v){
+    if(v==='bot'){if(!veBot()){toast('El bot lo ven la dueña y recepción 🔐',1); return} try{tabMontar()}catch(e){}}
+    var r=_show.apply(this,arguments);
+    try{if(v==='config'){montar(); visible(); pintar(); mdBotCargar()} if(v==='cita'){pendMontar(); mdWaPendPintar()} if(v==='bot'){mdBotTabPintar(); mdBotCargar()}}catch(e){} return r};
+  try{montar(); visible(); pendMontar(); tabMontar()}catch(e){if(window.console)console.error('chatbot',e)}
   if(typeof ASIS_NOVEDADES!=='undefined'){
     ASIS_NOVEDADES.push({id:'chatbot-wa', f:'2026-12-16', t:'🤖 Chatbot de WhatsApp',
       x:'En ⚙️ Ajustes › «Chatbot de WhatsApp» ves a quién le escribiría hoy (citas de mañana, controles y cumpleaños), qué mandó y qué contestaron. Viene apagado: primero se prueba en «Simulación». Cuando un paciente toca «Confirmo», en 📅 Citas aparece «✅ confirmó por WhatsApp».',
@@ -21721,7 +21903,12 @@ try{
     ASIS_NOVEDADES.push({id:'chatbot-fase1', f:'2026-12-17', t:'💬 «Por responder» en Citas',
       x:'El chatbot ahora le propone a cada paciente de limpieza o blanqueamiento un día y una hora libres. Si dice «Sí, me sirve», en 📅 Citas › «Por responder» aparece con el botón «📅 Agendar» ya completado: revisás y guardás. Ahí también ves quién pidió reprogramar, quién escribió algo y lo urgente (🚨 dolor, sangrado). Lo que ya resolviste por otro lado lo cerrás con «✓ Listo». El domingo el bot no escribe: la cita del lunes se avisa el sábado.',
       si:function(){return !esDoctora()}})}
+  if(typeof ASIS_NOVEDADES!=='undefined')ASIS_NOVEDADES.push({id:'chatbot-tab', f:'2026-12-17', t:'🤖 Pestaña «Bot»',
+    x:'Arriba hay una pestaña nueva, «🤖 Bot»: cada paciente que habló con el WhatsApp del bot, con los mensajes en orden (lo que mandó el bot y lo que contestó). Arriba dice cuántos resolvió solo y cuántos esperan a recepción. Desde cada conversación: «📅 Agendar», «👤 Abrir paciente», «💬 Escribirle» y «✓ Listo».',
+    si:function(){return !esDoctora()}});
   if(typeof ASIS_AYUDA!=='undefined'){
+    ASIS_AYUDA.push({q:'¿Dónde veo lo que hablaron los pacientes con el bot?', k:'bot pestaña conversaciones chat mensajes whatsapp contestaron resolvio solo por responder escribirle abrir paciente listo', v:'bot', f:'#md-bt-filtros',
+      p:['Tocá la pestaña «🤖 Bot» (arriba, al lado de Recordatorios).','«Por responder»: lo que espera a recepción (lo mismo que en 📅 Citas). «Resueltos por el bot»: los que confirmaron o contestaron y el bot ya se ocupó. «Todo»: cada conversación.','En cada tarjeta: «💬 Escribirle» abre WhatsApp con su número; «👤 Abrir paciente», su ficha; «✓ Listo» la saca de «Por responder».']});
     ASIS_AYUDA.push({q:'¿Qué es «Por responder» en Citas?', k:'por responder whatsapp bot agendar turno propuesta urgente reprogramar listo pendiente contestar', v:'cita', f:'#md-wapend',
       p:['Entrá a 📅 Citas: arriba aparece «💬 Por responder» cuando hay algo (si no hay nada, no se ve).','«Aceptó un turno»: tocá «📅 Agendar», revisá la hora y guardá. Sale sola de la lista.','«Pidió reprogramar», «Quiere agendar» o «Escribió»: tocá «WhatsApp» para escribirle desde el número de la clínica.','🚨 Urgente va primero: llamá al paciente. Cuando ya está resuelto, tocá «✓ Listo».']});
     ASIS_AYUDA.push({q:'¿Cómo funciona el chatbot de WhatsApp?', k:'chatbot bot whatsapp automatico recordatorio mensaje confirmar reprogramar simulacion prueba encender baja', v:'config', f:'#md-bot',

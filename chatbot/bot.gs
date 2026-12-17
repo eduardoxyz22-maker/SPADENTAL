@@ -16,12 +16,14 @@
    Modos (Ajustes del panel): apagado · simulacion (anota, no manda) ·
    prueba (manda todo a TU número) · real (manda a los pacientes).
    ===================================================================== */
-var BOT_V = '2026-12-18-bot';
+var BOT_V = '2026-12-19-bot';
 var WA_API = 'https://graph.facebook.com/v21.0/';
 var BOT_TOPE_PRUEBA = 5;          // en modo prueba, como mucho 5 mensajes por corrida (a tu número)
 var BOT_HORAS = [8, 20];          // nunca manda fuera de 8:00–20:00 de Bolivia
 
 function botProp(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
+/* WA_PRINCIPAL vale «si», «sí», «Si», «SI» (con o sin espacios) */
+function botPrincipal() { return /^s[ií]$/i.test(String(botProp('WA_PRINCIPAL')).trim()); }
 function botHoraBolivia() { return new Date(Date.now() - 4 * 60 * 60 * 1000).getUTCHours(); }
 
 /* ---------- el envío (lo único que habla con Meta) ---------- */
@@ -182,11 +184,15 @@ function botAnotarMensaje(ctx, texto, marca, paciente, entendido) {
   botAnotar({ clave: 'msj|' + ctx.m.id, tipo: entendido ? 'texto' : 'mensaje', paciente: paciente || '', tel: ctx.tel }, ctx.cb.modo, 'recibido', '', '', ctx.m.id, String(texto).slice(0, 400));
   if (marca) botResponderFila(botHojaWa().getLastRow(), marca, null);
 }
+/* lo que el bot le contestó (texto libre): tipo «salida», estado «bot» o «error». Sin el id de Meta a propósito: así los
+   avisos de entregado/leído no la tocan, y no cuenta como «el mensaje del día» del paciente (botCandidatos) */
+function botAnotarSalida(cb, tel, paciente, texto, r) {
+  r = r || {};
+  botAnotar({ clave: 'sal|' + tel, tipo: 'salida', paciente: paciente || '', tel: tel || '' }, cb.modo, r.ok ? 'bot' : 'error', '', '', '',
+    botTexto((r.ok ? '' : 'no salió (' + String(r.error || '').slice(0, 120) + '): ') + String(texto || '')).slice(0, 500));
+}
 function botEntrante(meta) {
   var cb = botCfgLeer(), hechos = [], clin = botClinica(cb), hoy = botHoy();
-  /* solo se le contesta al paciente si el bot está en prueba o encendido (apagado y simulación no mandan nada) */
-  var habla = cb.modo === 'prueba' || cb.modo === 'real';
-  var contestar = function (to, texto) { if (habla) waTexto(to, texto); };
   var num = function (pre) { return cb.numeroClinica ? (pre || ' desde el ') + cb.numeroClinica : ''; };
   var cache = CacheService.getScriptCache();
   ((meta && meta.entry) || []).forEach(function (en) { ((en && en.changes) || []).forEach(function (ch) {
@@ -215,7 +221,14 @@ function botEntrante(meta) {
       if (orig && /^(preg|lista)\|\d+/.test(orig.clave)) orig = botFilaWa(+orig.clave.split('|')[1]);
       var esPrueba = /^PRUEBA:/.test(payload); payload = String(payload).replace(/^PRUEBA:/, '');
       var mc = /^([a-z]+):(.*)$/.exec(payload); if (mc) { if (mc[1] !== CLINICA_ID) return; payload = mc[2]; }
-      var principal = botProp('WA_PRINCIPAL') === 'si';
+      var principal = botPrincipal();
+      /* un texto que cita una respuesta del bot es un mensaje nuevo (no la respuesta a un recordatorio) */
+      if (orig && orig.tipo === 'salida') orig = null;
+      /* se le contesta solo si el bot está encendido, o en prueba y es TU número (o tocaste un botón de prueba):
+         en prueba nadie más recibe nada (apagado y simulación no mandan nada). Cada respuesta queda en la bandeja */
+      var habla = cb.modo === 'real' || (cb.modo === 'prueba' && ((tel && tel === cb.numeroPrueba) || esPrueba));
+      var pacMsg = orig ? orig.paciente : '';
+      var contestar = function (to, texto) { if (!habla) return; var r; try { r = waTexto(to, texto); } catch (e) { r = { ok: false, error: String(e).slice(0, 150) }; } botAnotarSalida(cb, tel, pacMsg, texto, r); };
       /* BAJA: la anotan las dos clínicas (aunque compartan el número); contesta una sola */
       if (!payload && texto.length <= 80 && BOT_RX_BAJA.test(texto)) {
         if (tel && cb.bajas.indexOf(tel) < 0) botAnotar({ clave: 'baja|' + tel, tipo: 'baja', paciente: orig ? orig.paciente : '', tel: tel }, cb.modo, 'baja', '', '', m.id, texto.slice(0, 200));
@@ -223,6 +236,7 @@ function botEntrante(meta) {
         hechos.push('baja'); return;
       }
       var ctx = { m: m, tel: tel, orig: orig, esPrueba: esPrueba, cb: cb, hoy: hoy, clin: clin, habla: habla, contestar: contestar, num: num, hechos: hechos };
+      ctx.contestar = function (to, texto) { if (!pacMsg && ctx.orig) pacMsg = ctx.orig.paciente; contestar(to, texto); };
       if (payload) { botAccion(String(payload).split('|'), ctx); return; }
       /* texto escrito: ¿contesta a un recordatorio? (el citado, o los que se le mandaron a ese celular estos días) */
       var prueba = cb.modo === 'prueba' && tel && tel === cb.numeroPrueba;
@@ -230,6 +244,7 @@ function botEntrante(meta) {
       if (!orig && !vig.length && !principal) return;
       ctx.esPrueba = prueba || (orig && orig.modo === 'prueba');
       var pacTxt = orig ? orig.paciente : (vig.length === 1 ? vig[0].paciente : vig.map(function (f) { return f.paciente; }).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).join(' / '));
+      pacMsg = pacTxt;
       if (BOT_RX_URG.test(texto)) {
         botAnotarMensaje(ctx, texto, '🚨 Urgente', pacTxt);
         contestar(m.from, 'Ya le avisamos a recepción 🙏' + (cb.numeroClinica ? ' Si tiene dolor fuerte o sangrado, llámenos ahora al ' + cb.numeroClinica + '.' : ' Si tiene dolor fuerte o sangrado, llame a la clínica ahora.'));
@@ -389,16 +404,22 @@ doGet = function () { return json({ ok: true, bot: BOT_V }); };
 function instalarBot() {
   /* sin la zona horaria de Bolivia, las fechas de la planilla se leen corridas un día */
   if (Session.getScriptTimeZone() !== 'America/La_Paz') { Logger.log('⚠ Falta el manifiesto: Configuración del proyecto › mostrar «appsscript.json» y pegá chatbot/dist/appsscript.json (zona America/La_Paz). No se instaló nada.'); return; }
+  /* sin SHEET_ID el panel crearía una planilla nueva y vacía: no se toca nada hasta que esté */
+  if (!SHEET_ID && !botProp('SHEET_ID')) { Logger.log('⚠ Falta la propiedad SHEET_ID (el ID de la planilla «Pacientes» de la clínica): Configuración del proyecto › Propiedades de la secuencia de comandos. No se instaló nada.'); return; }
   var cb = botCfgLeer();
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'botDiario') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('botDiario').timeBased().everyHours(1).create();
   Logger.log('Bot instalado: revisa cada hora y manda desde las ' + cb.hora + ':00 hasta las 20:00 (Bolivia). Modo actual: ' + cb.modo);
-  Logger.log('Planilla: ' + getSpreadsheet().getName() + ' · token ' + (botProp('WA_TOKEN') ? 'OK' : 'FALTA') + ' · número ' + (botProp('WA_PHONE_ID') ? 'OK' : 'FALTA') + ' · secreto del relé ' + (botProp('WA_RELAY_SECRET') ? 'OK' : 'FALTA'));
+  Logger.log('Planilla: ' + getSpreadsheet().getName() + ' · token ' + (botProp('WA_TOKEN') ? 'OK' : 'FALTA') + ' · número ' + (botProp('WA_PHONE_ID') ? 'OK' : 'FALTA') + ' · secreto del relé ' + (botProp('WA_RELAY_SECRET') ? 'OK' : 'FALTA') +
+    ' · WA_PRINCIPAL ' + (botPrincipal() ? 'si (contesta los mensajes sueltos)' : (botProp('WA_PRINCIPAL') ? '«' + botProp('WA_PRINCIPAL') + '» no se entiende: poné si' : 'no (solo contesta respuestas a recordatorios)')));
 }
 /* 2 · cuando quieras: manda UN recordatorio de cita de ejemplo a tu número de prueba */
 function probarBot() {
   var cb = botCfgLeer(); if (!cb.numeroPrueba) { Logger.log('Poné tu número en Ajustes › Chatbot › Número de prueba'); return; }
-  var r = waPlantilla(cb.numeroPrueba, cb.plantillas.cita, cb.idioma, ['Eduardo', botClinica(), botDiaTxt(botSumaDias(botHoy(), 1)), '10:00 h'], ['PRUEBA:' + CLINICA_ID + ':CONF|prueba', 'PRUEBA:' + CLINICA_ID + ':REPRO|prueba', 'PRUEBA:' + CLINICA_ID + ':RECEP|cita|prueba']);
+  var vars = ['Eduardo', botClinica(), botDiaTxt(botSumaDias(botHoy(), 1)), '10:00 h'];
+  var r = waPlantilla(cb.numeroPrueba, cb.plantillas.cita, cb.idioma, vars, ['PRUEBA:' + CLINICA_ID + ':CONF|prueba', 'PRUEBA:' + CLINICA_ID + ':REPRO|prueba', 'PRUEBA:' + CLINICA_ID + ':RECEP|cita|prueba']);
+  /* queda en la bandeja (pestaña 🤖 Bot del panel), como un recordatorio de prueba */
+  botAnotar({ clave: 'cita|prueba|' + botSumaDias(botHoy(), 1), tipo: 'cita', paciente: 'Prueba (probarBot)', tel: cb.numeroPrueba }, 'prueba', r.ok ? 'prueba' : 'error', cb.plantillas.cita, vars, r.ok ? r.id : '', r.ok ? 'a tu número de prueba' : r.error);
   Logger.log(r.ok ? 'Mandado ✅ (' + r.id + ')' : 'No salió: ' + r.error);
 }
 /* 3 · para mirar sin mandar nada: qué le tocaría a quién hoy */
