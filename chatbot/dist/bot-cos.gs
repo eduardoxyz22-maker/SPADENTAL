@@ -3245,8 +3245,15 @@ function botIaUso(tel, sumar) {
   return ok;
 }
 function botIaCorte(t, n) { t = String(t == null ? '' : t).replace(/[\u0000-\u0008\u000b-\u001f]+/g, ' ').replace(/</g, '‹').replace(/>/g, '›'); return t.length > n ? t.slice(0, n) + '…' : t; }
+/* lo que Claude puede contar de la clínica si no hay IA_INFO en las Propiedades (la dirección sale de los anuncios de Meta;
+   el horario, de las atenciones del panel: falta que el dueño lo confirme). IA_INFO, si está, manda. */
+var BOT_INFO_DEF = {
+  spadental: 'Dirección: Av. Japón #3593, 3er Anillo Externo, frente al Mercado Mutualista (pasando la rotonda de la Av. Mutualista), entre la Cooperativa San Martín de Porres y el Banco Ecofuturo, Santa Cruz de la Sierra. ' +
+    'Horario de atención: lunes a viernes de 8:30 a 19:30, sábados de 8:30 a 17:00; domingos cerrado. ' +
+    'WhatsApp y teléfono de la clínica: 70805007.'
+};
 function botIaSistema(clin, cb) {
-  var info = String(botProp('IA_INFO') || '').trim();
+  var info = String(botProp('IA_INFO') || BOT_INFO_DEF[CLINICA_ID] || '').trim();
   return [
     'Sos el asistente automático de WhatsApp de ' + clin + ', una clínica dental de Santa Cruz de la Sierra, Bolivia. Este número les manda a los pacientes los recordatorios de sus citas, los controles (limpieza, blanqueamiento) y los saludos de cumpleaños, y ahora también contesta lo que el paciente escribe.',
     '',
