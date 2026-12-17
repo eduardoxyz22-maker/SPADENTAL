@@ -34,6 +34,11 @@ const espera = async (page, fn, arg, ms) => { const t0 = Date.now(); while (Date
   };
   const D = await abrir('aj-duena-1');
   OK('entra la dueña', await D.evaluate(() => ROL === 'admin'));
+  /* 17/12/2026: con la columna de grupos, al volver a Ajustes desde otra sección quedaba solo el grupo abierto (los demás desaparecían) */
+  const grupos = await D.evaluate(async () => { show('config'); mdAjGrupo('md-aj-datos'); show('dia'); show('config'); await new Promise(r => setTimeout(r, 300));
+    return { modo: $('#v-config').classList.contains('md-aj-modo'), vis: [...document.querySelectorAll('#md-aj-indice .md-aj-tile')].filter(t => getComputedStyle(t).display !== 'none').length }; });
+  OK('al volver a Ajustes se ven los 5 grupos (no solo el abierto)', grupos.modo && grupos.vis === 5, grupos);
+  await D.evaluate(() => mdAjGrupo('md-aj-trat'));
   /* datos ficticios del mes: dos doctoras con atenciones, nuevos por dos canales */
   await D.evaluate(() => {
     let i = 0; const at = (pac, fecha, prof, canal, tipo) => { const r = normalize({ id: uid(), fecha, hora: '10:00', paciente: pac, profesional: prof, estado: 'Atendido', tipo: tipo || 'Nuevo', canal, origen: 'Espontánea', celular: '7004' + (i++),

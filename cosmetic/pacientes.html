@@ -15113,10 +15113,13 @@ function mdSincAjustes(){
   var pn=mdNochePref(); mdQ(document,'input[name="md-noche"]').forEach(function(r){r.checked=r.value===pn});
   var of=$('#md-op-fondo'); if(of)of.checked=mdPref('FONDO')!==0;
   if(ot)ot.checked=mdTemporadaSi();
-  /* en el índice se esconde lo que la tarjeta no muestra */
+  /* en el índice se esconde lo que la tarjeta no muestra. Con la columna de grupos (pantalla ancha) las entradas de los grupos
+     cerrados están plegadas por CSS: se mide sin ese pliegue, si no, al volver a Ajustes quedaba solo el grupo abierto */
+  var vc=$('#v-config'), pleg=vc&&vc.classList.contains('md-aj-modo'); if(pleg)vc.classList.remove('md-aj-modo');
   $$('#md-aj-indice .md-aj-tile').forEach(function(t){
     var vis=mdQ(t,'.md-aj-it').filter(function(b){return getComputedStyle(b).display!=='none'}).length;
     t.style.display=vis?'':'none'});
+  if(pleg)vc.classList.add('md-aj-modo');
   $$('.md-aj-grupo').forEach(function(s){
     var vis=mdQ(s,'.card').filter(function(c){return getComputedStyle(c).display!=='none'}).length;
     s.style.display=vis?'':'none'})}
