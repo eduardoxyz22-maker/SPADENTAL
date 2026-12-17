@@ -94,7 +94,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('1 arranca en «Por responder» con 3, lo urgente primero', T1.length === 3 && /Hilda/.test(T1[0].n) && /Urgente/.test(T1[0].chip) && T1.some(t => /Bea/.test(t.n) && /reprogramar/i.test(t.chip)) && T1.some(t => /Gabi/.test(t.n) && /turno/.test(t.chip)), T1.map(t => [t.n, t.chip]));
   const hil = T1[0].t;
   OK('1 Hilda: lo que escribió (como texto, sin ejecutar el HTML) y lo que contestó el bot', /me sangra la encía desde ayer/.test(hil) && (FOTOS || /desde ayer <img/.test(hil)) && /el bot contestó/.test(hil) && /Ya le avisamos a recepción/.test(hil) && await D.evaluate(() => !window.__xss && !document.querySelector('#v-bot img')), hil.slice(0, 300));
-  OK('1 Hilda: «Llamalo ahora», Escribirle (wa.me con su número), Abrir paciente y Listo', /Llamalo ahora/.test(hil) && await D.evaluate(() => { const c = document.querySelector('#v-bot .md-bt-c'); const a = c.querySelector('a.btn'); return !!a && /^https:\/\/wa\.me\/59170077777\?text=Hola%20Hilda/.test(a.href) && /Abrir paciente/.test(c.innerText) && /✓ Listo/.test(c.innerText); }));
+  OK('1 Hilda: «Llamalo ahora», Escribirle (wa.me con su número), Abrir paciente y Listo', /Llamalo ahora/.test(hil) && await D.evaluate(() => { const c = document.querySelector('#v-bot .md-bt-c'); const a = c.querySelector('a.btn'); return !!a && /^https:\/\/wa\.me\/59170077777\?text=Hola%20Hilda/.test(a.href) && /Abrir paciente/.test(c.innerText) && /✓ Ya lo atendí/.test(c.innerText); }));
   const gab = T1.find(t => /Gabi/.test(t.n)).t;
   OK('1 Gabi: la plantilla completa con sus datos, los botones, y «tocó Aceptó el turno»; botón «Agendar 10:00»', /ya le toca su limpieza\. Tenemos libre el viernes 18\/12 a las 10:00 h/.test(gab) && /Sí, me sirve/.test(gab) && /tocó\s*Aceptó el turno/i.test(gab) && /Agendar 10:00/.test(gab), gab.slice(0, 400));
   /* filtros */
@@ -106,7 +106,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   await D.click('#md-bt-filtros label:nth-child(3)'); await D.waitForTimeout(300);
   T1 = await tarjetas(D);
   const pru = T1.find(t => /Tu número de prueba/.test(t.n));
-  OK('1 «Todo»: 10 conversaciones (la de tu número de prueba junta los recordatorios de prueba)', T1.length === 10 && !!pru && /Recordatorio de cita de prueba · Dani|Cita de prueba · Dani/i.test(pru.t) && /Pruebas de: Dani Ficticia Prueba/.test(pru.t), T1.map(t => [t.n, t.chip]));
+  OK('1 «Todo»: 10 conversaciones (la de tu número de prueba junta los recordatorios de prueba)', T1.length === 10 && !!pru && /Recordatorio de cita de prueba · Dani|Cita de prueba · Dani/i.test(pru.t) && /pruebas de Dani Ficticia Prueba/i.test(pru.t), T1.map(t => [t.n, t.chip]));
   const eva = T1.find(t => /Eva/.test(t.n)).t;
   OK('1 Eva: el recordatorio que no salió, con el motivo, y «⚠️ No salió» arriba', /no salió/.test(eva) && /\(132001\) Template name does not exist/.test(eva) && /No salió/.test(T1.find(t => /Eva/.test(t.n)).chip), eva.slice(0, 300));
   const fer = T1.find(t => /Fer/.test(t.n));
@@ -124,7 +124,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
     await D.screenshot({ path: path.join(FOTOS, 'bot-tab-pc-todo-' + (SPA ? 'spa' : 'cos') + '.png'), fullPage: true }); }
   /* Listo y Agendar */
   await D.click('#md-bt-filtros label:nth-child(1)'); await D.waitForTimeout(300);
-  await D.evaluate(() => { const c = [...document.querySelectorAll('#v-bot .md-bt-c')].find(c => /Hilda/.test(c.innerText)); [...c.querySelectorAll('button')].find(b => /Listo/.test(b.innerText)).click(); });
+  await D.evaluate(() => { const c = [...document.querySelectorAll('#v-bot .md-bt-c')].find(c => /Hilda/.test(c.innerText)); [...c.querySelectorAll('button')].find(b => /Ya lo atendí/.test(b.innerText)).click(); });
   await D.waitForTimeout(1200);
   T1 = await tarjetas(D);
   const listoHoja = s.ctx.getSpreadsheet().getSheetByName('_WhatsAppListo');

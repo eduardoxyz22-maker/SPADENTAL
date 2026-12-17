@@ -21563,15 +21563,17 @@ try{
     c.innerHTML='<h2 class="md-h md-h-verde"><span class="md-h-i" aria-hidden="true">🤖</span>Chatbot de WhatsApp</h2>'+
       '<p class="hint">Desde el número nuevo de la clínica, solo: <b>citas de mañana</b> (el paciente toca «Confirmo», «Reprogramar» o «Recepción»), <b>limpieza y blanqueamiento</b> '+
       '(le propone un día y una hora libres) y <b>cumpleaños</b>. Uno por paciente por día, de 8 a 20, nunca el domingo (la cita del lunes sale el sábado), nunca repite y quien escribe BAJA no recibe más. '+
-      'Lo que confirman aparece solo en 📅 Citas; lo que hay que contestar, en 📅 Citas › «Por responder».</p>'+
+      'Lo que confirman aparece solo en 📅 Citas. Las conversaciones (lo que escribió cada paciente y lo que le contestó el bot) están en la pestaña 🤖 Bot.</p>'+
+      '<div class="row-btn" style="margin:4px 0 10px"><button type="button" class="btn sm" id="md-bot-ir-tab" onclick="show(\'bot\')">💬 Ver las conversaciones del bot</button></div>'+
       '<div id="md-bot-cuerpo"><p class="mini">Cargando…</p></div>';
-    var ref=$('#md-rx')||$('#md-msj')||(function(){var i=$('#c-indicaciones'); return i&&i.closest('.card')})(), sec=$('#md-aj-msj');
-    if(ref)ref.insertAdjacentElement('afterend',c); else if(sec)sec.appendChild(c); else v.appendChild(c);
+    /* va PRIMERA en «Pacientes y mensajes» (la dueña la busca arriba) */
+    var sec=$('#md-aj-msj'), pri=sec&&sec.querySelector('.card');
+    if(pri)pri.insertAdjacentElement('beforebegin',c); else if(sec)sec.appendChild(c); else v.appendChild(c);
     mdQ(document,'#md-aj-indice .md-aj-it').forEach(function(it){
-      var sp=it.querySelector('span'); if(!sp||sp.textContent.trim()!=='Recetas frecuentes'||$('#md-aj-it-bot'))return;
+      var sp=it.querySelector('span'); if(!sp||sp.textContent.trim()!=='Recordatorios'||$('#md-aj-it-bot'))return;
       var nb=document.createElement('button'); nb.type='button'; nb.className='md-aj-it'; nb.id='md-aj-it-bot'; nb.innerHTML='<span>Chatbot de WhatsApp</span>';
       nb.onclick=function(){c.scrollIntoView({behavior:'smooth',block:'start'}); c.classList.remove('md-flash'); void c.offsetWidth; c.classList.add('md-flash')};
-      it.insertAdjacentElement('afterend',nb)})}
+      it.insertAdjacentElement('beforebegin',nb)})}
   function visible(){var c=$('#md-bot'); if(!c)return; var no=esDoctora(); c.style.display=no?'none':''; var b=$('#md-aj-it-bot'); if(b)b.style.display=no?'none':''}
   window.mdBotCargar=function(){
     if(esDoctora()||BOT.cargando||!$('#md-bot'))return Promise.resolve();
@@ -21623,7 +21625,7 @@ try{
     var bandeja='<h3 class="md-aj-sub">Lo último</h3>'+
       (band.length?'<div class="tw"><table id="md-bot-band" style="min-width:480px"><tbody>'+band.map(function(f){var e=EST[f.estado]||['',f.estado];
         return '<tr><td class="mini">'+esc(hora(f.ts))+'</td><td>'+(TIPO[f.tipo]||esc(f.tipo))+'</td><td>'+esc(f.paciente||cel(f.tel))+'</td><td><span class="pill '+e[0]+'">'+esc(e[1])+'</span>'+
-          (f.modo==='prueba'?' <span class="mini">prueba</span>':'')+'</td><td>'+(f.respuesta?'<b>'+esc(f.respuesta)+'</b>':(f.estado==='error'||f.tipo==='salida'?'<span class="mini">'+esc(String(f.detalle||'').slice(0,120))+'</span>':''))+'</td></tr>'}).join('')+'</tbody></table></div>':
+          (f.modo==='prueba'?' <span class="mini">prueba</span>':'')+'</td><td>'+(f.respuesta?'<b>'+esc(f.respuesta)+'</b>':(f.estado==='error'||/^(salida|mensaje|texto)$/.test(f.tipo)?'<span class="mini">'+esc(String(f.detalle||'').slice(0,120))+'</span>':''))+'</td></tr>'}).join('')+'</tbody></table></div>':
         '<p class="mini">Todavía no mandó nada.</p>');
     el.innerHTML=est+form+lista+bandeja+(BOT.err?'<p class="mini" style="color:var(--clay)">'+esc(BOT.err)+'</p>':'');
     var g=$('#md-bot-guardar'); if(g)g.onclick=guardar}
@@ -21760,7 +21762,7 @@ try{
       if(f.paciente&&f.paciente.indexOf(' / ')<0){if(!(c.prueba&&plant))c.pac=f.paciente; if(c.pacs.indexOf(f.paciente)<0)c.pacs.push(f.paciente)}
       var ev=function(o){o.ts=o.ts||f.ts; c.ev.push(o)};
       if(plant){var p=plantTxt(f), e=EST[f.estado]||['',f.estado];
-        ev({lado:'out',r:0,txt:p.t,bts:p.b,et:'📋 '+(TIPO[f.tipo]||f.tipo).replace(/^\S+\s/,'')+(f.modo==='prueba'&&c.prueba?' de prueba · '+(f.paciente||''):''),
+        ev({lado:'out',r:0,st:f.estado,txt:p.t,bts:p.b,et:'📋 '+(TIPO[f.tipo]||f.tipo).replace(/^\S+\s/,'')+(f.modo==='prueba'&&c.prueba?' de prueba · '+(f.paciente||''):''),
           est:f.estado==='fallo'?'no llegó':f.estado==='simulado'?'simulación: no se mandó':e[1],mal:/^(fallo|error)$/.test(f.estado),
           det:f.estado==='fallo'?f.respuesta:f.estado==='error'?f.detalle:''});
         if(f.respuesta&&f.estado!=='fallo'){var cl=clase(f.respuesta), esc2=/\(escribió\)\s*$/.test(f.respuesta);
@@ -21768,10 +21770,10 @@ try{
             {lado:'in',r:1,ts:f.respuestaTs,cl:cl,toque:true,txt:f.respuesta})}}
       else if(f.tipo==='mensaje'||f.tipo==='texto'){var u=/^🚨/.test(f.respuesta);
         ev({lado:'in',r:1,cl:f.tipo==='texto'?'texto':(u?'urgente':'mensaje'),urg:u,txt:f.detalle||'(sin texto)'})}
-      else if(f.tipo==='salida')ev({lado:'out',r:3,bot:true,txt:String(f.detalle||'').replace(/^no salió \(.*?\): /,''),et:'🤖 el bot contestó',est:f.estado==='error'?'no salió':'',mal:f.estado==='error',
+      else if(f.tipo==='salida')ev({lado:'out',r:3,bot:true,st:f.estado,txt:String(f.detalle||'').replace(/^no salió \(.*?\): /,''),et:'🤖 el bot contestó',est:f.estado==='error'?'no salió':'',mal:f.estado==='error',
         det:f.estado==='error'?(String(f.detalle).match(/^no salió \((.*?)\): /)||[])[1]:''});
-      else if(f.tipo==='pregunta')ev({lado:'out',r:3,bot:true,txt:f.detalle,et:'🤖 el bot preguntó',est:f.estado==='error'?'no salió':'',mal:f.estado==='error'});
-      else if(f.tipo==='lista')ev({lado:'out',r:3,bot:true,et:'🤖 el bot ofreció horarios',est:f.estado==='error'?'no salió':'',mal:f.estado==='error',
+      else if(f.tipo==='pregunta')ev({lado:'out',r:3,bot:true,st:f.estado,txt:f.detalle,et:'🤖 el bot preguntó',est:f.estado==='error'?'no salió':'',mal:f.estado==='error'});
+      else if(f.tipo==='lista')ev({lado:'out',r:3,bot:true,st:f.estado,et:'🤖 el bot ofreció horarios',est:f.estado==='error'?'no salió':'',mal:f.estado==='error',
         txt:'Estos horarios están libres: '+String(f.detalle||'').split(/,\s*/).filter(Boolean).map(function(x){var q=x.split(' '); return /^\d{4}-/.test(q[0])?diaCorto(q[0])+' '+(q[1]||''):x}).join(' · ')});
       else if(f.tipo==='baja'){ev({lado:'in',r:1,cl:'baja',txt:f.detalle||'BAJA'}); ev({lado:'nota',r:2,txt:'Pidió la baja: no recibe más recordatorios'})}
       else if(f.tipo==='bloqueo')ev({lado:'nota',r:2,txt:'Meta: dejó de recibir promociones (solo le llegan las citas)'});
@@ -21798,29 +21800,49 @@ try{
       else {c.est=c.real&&!c.prueba?'recep':'prueba'; c.chip=CHIP[u.cl]||CHIP.mensaje}});
     /* lo de recepción primero, en el orden del servidor (lo urgente arriba); después, lo más nuevo */
     return L.sort(function(a,b){return a.po-b.po||(a.ult<b.ult?1:a.ult>b.ult?-1:0)})}
+  /* 🎨 (17/12/2026; dueño: «como en Multiespumas») cada conversación se ve como un chat de WhatsApp: arriba en verde las iniciales, el nombre
+     y lo que quiere; lo que escribió el paciente en globos blancos a la izquierda con la hora; lo que mandó el bot en globo verde a la derecha
+     con ✓✓ (celeste = lo leyó); lo que anotó el bot, al medio. Abajo, etiquetas y «✓ Ya lo atendí» grande. */
+  var ini=function(n){var p=String(n||'').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9 ]/g,' ').trim().split(/\s+/).filter(Boolean); return (p.length?p.slice(0,2).map(function(x){return x.charAt(0)}).join(''):'?').toUpperCase()};
+  var hh=function(ts){return String(hora(ts)).slice(-5)}, dd=function(ts){return String(hora(ts)).slice(0,5)};
+  function tilde(e){if(e.mal)return '<em class="md-bt-x">⚠️ no salió</em>'; var s=e.st||'';
+    if(/^(leido|respondido)$/.test(s))return '<em class="md-bt-vv az" title="Lo leyó">✓✓</em>';
+    if(/^(entregado|prueba)$/.test(s))return '<em class="md-bt-vv" title="Le llegó">✓✓</em>';
+    if(/^(enviado|enviando|bot)$/.test(s))return '<em class="md-bt-vv" title="Salió">✓</em>';
+    return ''}
   function burbuja(e){
     var cls='md-bt-m '+e.lado+(e.bot?' bot':'')+(e.urg||e.cl==='urgente'?' urg':'')+(e.mal?' mal':'');
-    if(e.lado==='nota')return '<div class="'+cls+'"><div class="md-bt-b">'+esc(e.txt)+' · '+esc(hora(e.ts))+'</div></div>';
-    return '<div class="'+cls+'"><div class="md-bt-b">'+(e.toque?'<span class="md-bt-toque">tocó</span> ':'')+esc(e.txt)+
-      (e.bts&&e.bts.length?'<div class="md-bt-bts">'+e.bts.map(function(x){return '<span>'+esc(x)+'</span>'}).join('')+'</div>':'')+'</div>'+
-      '<div class="md-bt-t">'+[e.et,hora(e.ts),e.est].filter(Boolean).map(esc).join(' · ')+(e.det?' <b>'+esc(String(e.det).slice(0,140))+'</b>':'')+'</div></div>'}
+    if(e.lado==='nota')return '<div class="'+cls+'"><div class="md-bt-b">'+esc(e.txt)+' · '+esc(hh(e.ts))+'</div></div>';
+    return '<div class="'+cls+'"><div class="md-bt-b">'+(e.et?'<span class="md-bt-et">'+esc(e.et)+'</span>':'')+(e.toque?'<span class="md-bt-toque">tocó</span> ':'')+esc(e.txt)+
+      (e.det?'<span class="md-bt-det">'+esc(String(e.det).slice(0,140))+'</span>':'')+
+      '<span class="md-bt-t">'+(e.est&&!e.mal&&!/^(enviado|entregado|leído|contestó|a tu número|le contestó|saliendo)$/.test(e.est)?esc(e.est)+' · ':'')+esc(hh(e.ts))+tilde(e)+'</span></div>'+
+      (e.bts&&e.bts.length?'<div class="md-bt-bts">'+e.bts.map(function(x){return '<span>'+esc(x)+'</span>'}).join('')+'</div>':'')+'</div>'}
+  function hilo(ev){var dia='', h='';
+    ev.forEach(function(e){var d=dd(e.ts); if(d&&d!==dia){dia=d; h+='<div class="md-bt-dia"><span>'+esc(d===dd(new Date().toISOString())?'Hoy':d)+'</span></div>'} h+=burbuja(e)});
+    return h}
   function tarjeta(c,i){
     var MAX=8, todas=TAB.todas[c.tel], ev=todas?c.ev:c.ev.slice(-MAX), nom=c.nombre||cel(c.tel), pila=String(c.nombre||'').split(/\s+/)[0]||'';
-    var p0=c.pend[0], ag=c.pend.filter(function(p){return p.tipo==='turno'||p.tipo==='agendar'})[0];
+    var p0=c.pend[0], ag=c.pend.filter(function(p){return p.tipo==='turno'||p.tipo==='agendar'})[0], urg=c.est==='pend'&&p0&&p0.tipo==='urgente';
     var existe=c.nombre&&!c.prueba&&(DATA||[]).some(function(r){return keyPac(r.paciente)===keyPac(c.nombre)});
-    var sub=c.prueba?(c.pacs.length?'Pruebas de: '+c.pacs.slice(0,4).join(', ')+(c.pacs.length>4?'…':''):'Lo que mandaste o te mandó el bot'):cel(c.tel);
-    return '<div class="card md-bt-c'+(c.est==='pend'?' pend':'')+'" data-tel="'+esc(c.tel)+'">'+
-      '<div class="md-bt-h"><i class="md-bt-av md-av'+(mdHash(nom)%6)+'" aria-hidden="true">'+(c.prueba?'🧪':esc(nom.charAt(0).toUpperCase()))+'</i>'+
-      '<div class="md-bt-n"><b>'+esc(mdLindo(nom))+'</b><span class="mini">'+esc(sub)+' · '+esc(hora(c.ult))+'</span></div>'+
-      '<span class="pill '+c.chip[1]+'">'+esc(c.chip[0])+'</span></div>'+
-      (c.ev.length>MAX&&!todas?'<button type="button" class="md-bt-mas" onclick="mdBotTabTodas('+i+')">Ver los '+(c.ev.length-MAX)+' mensajes anteriores</button>':'')+
-      '<div class="md-bt-hilo">'+ev.map(burbuja).join('')+'</div>'+
-      (c.est==='pend'&&p0&&p0.tipo==='urgente'?'<p class="md-bt-aviso">🚨 Llamalo ahora. Cuando esté resuelto, tocá «✓ Listo».</p>':'')+
+    var sub=(c.tel?'+'+c.tel:'')+(c.ult?' · '+hora(c.ult):'');
+    var tags=[];
+    if(c.prueba)tags.push('🧪 Tu número de prueba'+(c.pacs.length?' · pruebas de '+c.pacs.slice(0,3).join(', ')+(c.pacs.length>3?'…':''):''));
+    else if(c.pacs.length>1)tags.push('👤 '+c.pacs.slice(0,3).join(', '));
+    c.pend.forEach(function(p){if(p.tipo==='turno'&&p.turno)tags.push('📅 '+diaCorto(p.turno.fecha)+' '+p.turno.hora+(p.ocupado?' · ⚠ ya ocupada':''));
+      else if(p.fecha&&(p.tipo==='repro'||p.tipo==='recep'))tags.push('📅 Cita del '+fmtF(p.fecha).slice(0,5))});
+    if(!c.prueba&&c.tel)tags.push('📱 '+cel(c.tel));
+    return '<div class="card md-bt-c'+(c.est==='pend'?' pend':'')+(urg?' urg':'')+'" data-tel="'+esc(c.tel)+'">'+
+      '<div class="md-bt-h"><i class="md-bt-av" aria-hidden="true">'+(c.prueba?'🧪':esc(ini(nom)))+'</i>'+
+      '<div class="md-bt-n"><b>'+esc(mdLindo(nom))+'</b><span class="mini">'+esc(sub)+'</span></div>'+
+      '<span class="pill md-bt-cat '+c.chip[1]+'" title="'+esc(c.chip[0])+'">'+esc(c.chip[0])+'</span></div>'+
+      '<div class="md-bt-hilo">'+(c.ev.length>MAX&&!todas?'<button type="button" class="md-bt-mas" onclick="mdBotTabTodas('+i+')">Ver los '+(c.ev.length-MAX)+' mensajes anteriores</button>':'')+hilo(ev)+'</div>'+
+      '<div class="md-bt-pie">'+(urg?'<p class="md-bt-aviso">🚨 Llamalo ahora. Cuando esté resuelto, tocá «✓ Ya lo atendí».</p>':'')+
+      (tags.length?'<div class="md-bt-tags">'+tags.map(function(t){return '<span>'+esc(t)+'</span>'}).join('')+'</div>':'')+
       '<div class="md-bt-acc">'+
-      (ag?'<button type="button" class="btn sm" onclick="mdBotTabAgendar('+i+')">📅 Agendar'+(ag.turno?' '+esc(ag.turno.hora):'')+'</button>':'')+
+      (ag?'<button type="button" class="btn sec sm" onclick="mdBotTabAgendar('+i+')">📅 Agendar'+(ag.turno?' '+esc(ag.turno.hora):'')+'</button>':'')+
       (existe?'<button type="button" class="btn sec sm" onclick="mdBotTabAbrir('+i+')">👤 Abrir paciente</button>':'')+
       (c.tel&&!c.prueba?'<a class="btn sec sm" target="_blank" rel="noopener" href="'+esc(waLink(cel(c.tel),'Hola '+pila+' 👋 '))+'">💬 Escribirle</a>':'')+
-      (c.pend.length?'<button type="button" class="btn sec sm" onclick="mdBotTabListo('+i+')">✓ Listo</button>':'')+'</div></div>'}
+      (c.pend.length?'<button type="button" class="btn sm md-bt-ok" onclick="mdBotTabListo('+i+')">✓ Ya lo atendí</button>':'')+'</div></div></div>'}
   var TAB_L=[];
   window.mdBotTabPintar=function(){
     var v=$('#v-bot'); navBot(); if(!v||!v.classList.contains('on'))return;
@@ -21847,6 +21869,7 @@ try{
       '<div class="seg lime" id="md-bt-filtros">'+[['pend','Por responder',n.pend],['bot','Resueltos por el bot',n.bot],['todo','Todo',n.todo]].map(function(x){
         return '<label><input type="radio" name="md-bt-f" value="'+x[0]+'"'+(TAB.filtro===x[0]?' checked':'')+'><span>'+x[1]+' <em>'+x[2]+'</em></span></label>'}).join('')+'</div>'+
       (BOT.err?'<p class="mini" style="color:var(--clay);margin:8px 0 0">'+esc(BOT.err)+'</p>':'')+'</div>'+
+      (TAB.filtro==='pend'&&n.pend?'<div class="md-bt-tit"><span class="md-bt-nn">'+n.pend+'</span>'+(n.pend===1?'paciente espera':'pacientes esperan')+' una respuesta de una persona <small>· el bot ya '+(n.pend===1?'le':'les')+' contestó lo que podía</small></div>':'')+
       (V.length?'<div class="md-bt-grid">'+V.map(function(c){return tarjeta(c,L.indexOf(c))}).join('')+'</div>':
         '<div class="card"><p class="empty" style="margin:0">'+(TAB.filtro==='pend'?'✅ Nada por responder.'+(b.modo!=='real'?' (Con el bot en '+esc(m[1])+', mirá «Todo».)':''):
           TAB.filtro==='bot'?'Todavía no hay conversaciones que el bot haya resuelto solo.':'Todavía no hay mensajes.')+'</p></div>');
@@ -21874,7 +21897,7 @@ try{
     var b=document.createElement('button'); b.setAttribute('data-v','bot'); b.innerHTML='🤖 Bot <span class="pill bad" id="nav-bot" style="display:none">0</span>';
     b.onclick=function(){show('bot')}; ref.insertAdjacentElement('afterend',b);
     var s=document.createElement('section'); s.className='view'; s.id='v-bot'; cfg.insertAdjacentElement('beforebegin',s);
-    try{MD_NAV_I.bot='M4 5h16a1 1 0 011 1v10a1 1 0 01-1 1H10l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1zM8.5 11h0M12 11h0M15.5 11h0'; mdIconosNav()}catch(e){}}
+    try{MD_NAV_I.bot='M12 3v3M7 6h10a3 3 0 013 3v7a3 3 0 01-3 3H7a3 3 0 01-3-3V9a3 3 0 013-3zM9 12h0M15 12h0M9.5 16h5M2 12v3M22 12v3'; mdIconosNav()}catch(e){}}
   (function(){var st=document.createElement('style'); st.textContent=
     'body.rol-equipo nav button[data-v="bot"],body.rol-pauta nav button[data-v="bot"],body.rol-equipo #v-bot,body.rol-pauta #v-bot{display:none !important}'+
     '.md-bt-cab-t{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.md-bt-cab-t h2{margin:0}'+
@@ -21882,26 +21905,40 @@ try{
     '.md-bt-res{font-size:16px;line-height:1.5;margin:12px 0 8px}.md-bt-solo{background:var(--lime-sf);border:1px solid var(--lime-bd);border-radius:99px;padding:1px 9px;white-space:nowrap}'+
     '.md-bt-modo{margin:0 0 10px}#md-bt-filtros em{font-style:normal;opacity:.7;margin-left:2px}'+
     '.md-bt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,380px),1fr));gap:14px;align-items:start}.md-bt-grid>.card{margin:0}'+
-    '.md-bt-c.pend{border-left:4px solid var(--warn)}'+
-    '.md-bt-h{display:flex;gap:10px;align-items:center;margin-bottom:10px}.md-bt-n{flex:1;min-width:0;display:flex;flex-direction:column}.md-bt-n b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'+
-    '.md-bt-av{width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800}'+
-    '.md-bt-h .pill{white-space:nowrap;flex:0 0 auto}'+
-    '.md-bt-hilo{display:flex;flex-direction:column;gap:8px;background:color-mix(in srgb,var(--lime) 7%,var(--paper,#FAFBF6));border:1px solid var(--line);border-radius:14px;padding:10px;max-height:420px;overflow:auto}'+
+    /* la tarjeta = un chat de WhatsApp (colores de WhatsApp a propósito: se reconoce de un vistazo) */
+    '.md-bt-c{padding:0;overflow:hidden;display:flex;flex-direction:column;border:2px solid #d1f2e0;border-radius:16px;box-shadow:0 14px 30px -18px rgba(0,0,0,.55)}'+
+    '.md-bt-c.urg{border-color:#ef4444}'+
+    '.md-bt-h{display:flex;gap:10px;align-items:center;padding:10px 12px;background:#075e54;color:#fff}'+
+    '.md-bt-n{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}.md-bt-n b{font-size:15.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'+
+    '.md-bt-n .mini{color:#fff;opacity:.85;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'+
+    '.md-bt-av{width:40px;height:40px;flex:0 0 40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:900;font-size:14px;background:#dcf8c6;color:#075e54}'+
+    '.md-bt-h .pill.md-bt-cat{flex:0 1 auto;max-width:48%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:rgba(255,255,255,.18);color:#fff;border:0;font-weight:800}'+
+    '.md-bt-c.urg .md-bt-h .pill.md-bt-cat{background:#ef4444}'+
+    '.md-bt-hilo{display:flex;flex-direction:column;gap:6px;padding:12px;min-height:120px;max-height:440px;overflow:auto;'+
+      'background:#efeae2 url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2760%27 height=%2760%27%3E%3Cg fill=%27none%27 stroke=%27%23d9d2c5%27 stroke-width=%271.2%27%3E%3Ccircle cx=%2712%27 cy=%2714%27 r=%274%27/%3E%3Cpath d=%27M38 10l6 6m0-6l-6 6%27/%3E%3Cpath d=%27M20 44c4-4 8 4 12 0%27/%3E%3Crect x=%2742%27 y=%2738%27 width=%278%27 height=%278%27 rx=%272%27/%3E%3C/g%3E%3C/svg%3E")}'+
     '.md-bt-m{display:flex;flex-direction:column;max-width:86%}.md-bt-m.in{align-self:flex-start}.md-bt-m.out{align-self:flex-end;align-items:flex-end}'+
-    '.md-bt-b{padding:8px 11px;border-radius:14px;white-space:pre-line;line-height:1.4;font-size:14px;overflow-wrap:anywhere}'+
-    '.md-bt-m.in .md-bt-b{background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}'+
-    '.md-bt-m.out .md-bt-b{background:color-mix(in srgb,var(--lime) 24%,var(--panel));border-bottom-right-radius:4px}'+
-    '.md-bt-m.out.bot .md-bt-b{background:color-mix(in srgb,var(--info) 13%,var(--panel))}'+
-    '.md-bt-m.urg .md-bt-b{border:1.5px solid var(--clay);background:color-mix(in srgb,var(--clay) 12%,var(--panel))}'+
-    '.md-bt-m.mal .md-bt-b{opacity:.75;border:1px dashed var(--clay)}'+
-    '.md-bt-m.nota{align-self:center;max-width:96%}.md-bt-m.nota .md-bt-b{background:none;font-size:12px;color:var(--gray);padding:0 6px;text-align:center}'+
-    '.md-bt-t{font-size:11.5px;color:var(--gray);margin:3px 4px 0}.md-bt-t b{color:var(--clay);font-weight:600}'+
-    '.md-bt-toque{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--gray)}'+
-    '.md-bt-bts{display:flex;gap:4px;flex-wrap:wrap;margin-top:7px}.md-bt-bts span{font-size:12px;border:1px solid var(--lime-bd);border-radius:99px;padding:2px 9px;background:var(--panel)}'+
-    '.md-bt-mas{display:block;margin:0 auto 6px;background:none;border:0;color:var(--info);font:inherit;font-size:13px;cursor:pointer;text-decoration:underline}'+
-    '.md-bt-aviso{margin:8px 0 0;font-weight:700;color:var(--clay)}'+
-    '.md-bt-acc{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.md-bt-acc .btn{text-decoration:none}'+
-    '@media(max-width:560px){.md-bt-h{flex-wrap:wrap}.md-bt-n{flex:1 1 calc(100% - 48px)}.md-bt-n b{white-space:normal}.md-bt-h .pill{margin-left:48px}.md-bt-res{font-size:15px}}';
+    '.md-bt-b{padding:6px 9px 4px;border-radius:10px;white-space:pre-line;line-height:1.38;font-size:14.5px;overflow-wrap:anywhere;color:#111b21;box-shadow:0 1px 1px rgba(0,0,0,.13)}'+
+    '.md-bt-m.in .md-bt-b{background:#fff;border-top-left-radius:2px}'+
+    '.md-bt-m.out .md-bt-b{background:#d9fdd3;border-top-right-radius:2px}'+
+    '.md-bt-m.urg .md-bt-b{background:#fde2e2;box-shadow:0 0 0 1.5px #ef4444}'+
+    '.md-bt-m.mal .md-bt-b{background:#fff7ed;box-shadow:0 0 0 1px #f59e0b}'+
+    '.md-bt-m.nota{align-self:center;max-width:94%}.md-bt-m.nota .md-bt-b{background:rgba(255,255,255,.88);font-size:12.5px;color:#3b4a54;padding:3px 10px;border-radius:8px;text-align:center;box-shadow:none}'+
+    '.md-bt-et{display:block;font-size:12px;font-weight:800;color:#075e54;margin-bottom:2px}'+
+    '.md-bt-det{display:block;font-size:12px;color:#b42318;margin-top:3px}'+
+    '.md-bt-t{display:block;text-align:right;font-size:11px;color:#667781;margin-top:2px;white-space:nowrap}'+
+    '.md-bt-vv{font-style:normal;font-weight:700;margin-left:3px;color:#8696a0}.md-bt-vv.az{color:#53bdeb}.md-bt-x{font-style:normal;margin-left:4px;color:#b42318;font-weight:700}'+
+    '.md-bt-toque{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#667781}'+
+    '.md-bt-bts{display:flex;flex-direction:column;gap:3px;margin-top:3px;width:100%}.md-bt-bts span{font-size:13.5px;text-align:center;color:#027eb5;background:#fff;border-radius:8px;padding:6px 10px;box-shadow:0 1px 1px rgba(0,0,0,.12);font-weight:600}'+
+    '.md-bt-dia{align-self:center;margin:2px 0}.md-bt-dia span{display:inline-block;font-size:11.5px;color:#54656f;background:#fff;border-radius:8px;padding:3px 10px;box-shadow:0 1px 1px rgba(0,0,0,.1)}'+
+    '.md-bt-mas{align-self:center;background:rgba(255,255,255,.9);border:0;border-radius:8px;padding:4px 10px;color:#027eb5;font:inherit;font-size:12.5px;cursor:pointer}'+
+    '.md-bt-pie{padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px;border-top:1px solid #e9edef;background:var(--panel)}'+
+    '.md-bt-aviso{margin:0;font-weight:700;color:var(--clay)}'+
+    '.md-bt-tags{display:flex;flex-wrap:wrap;gap:6px}.md-bt-tags span{font-size:12.5px;font-weight:600;background:color-mix(in srgb,var(--ink,#1c1c1c) 6%,var(--panel));border-radius:8px;padding:3px 8px}'+
+    '.md-bt-acc{display:flex;gap:8px;flex-wrap:wrap;align-items:stretch}.md-bt-acc .btn{text-decoration:none;margin:0;min-height:40px;justify-content:center}'+
+    '.md-bt-acc .btn.md-bt-ok{flex:1 1 140px;background:#25d366;color:#05361d;border:0;font-weight:800}.md-bt-acc .btn.md-bt-ok:hover{background:#20bd5a}'+
+    '.md-bt-tit{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:4px 0 12px;font-weight:800;font-size:17px}'+
+    '.md-bt-tit .md-bt-nn{background:#ef4444;color:#fff;border-radius:99px;padding:2px 10px;font-size:14px}.md-bt-tit small{font-weight:600;color:var(--gray);font-size:13.5px}'+
+    '@media(max-width:560px){.md-bt-res{font-size:15px}.md-bt-h{flex-wrap:wrap}.md-bt-n{flex:1 1 calc(100% - 52px)}.md-bt-n b{white-space:normal}.md-bt-h .pill.md-bt-cat{max-width:calc(100% - 50px);margin-left:50px}}';
     document.head.appendChild(st)})();
   /* el servidor manda «Por responder» con la lista de atenciones */
   if(typeof api==='function'){var _api=api; api=function(a){var pr=_api.apply(this,arguments);
