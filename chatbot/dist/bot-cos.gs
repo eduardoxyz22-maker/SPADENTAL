@@ -2624,7 +2624,9 @@ function doBotListo(k, ses) {
    Las mismas reglas que Recordatorios del panel. Una sola vez por cita / control / cumpleaños
    (la «clave» queda en la bandeja), un mensaje por paciente por día, y nadie que pidió la baja. */
 var BOT_REGLAS = [
-  { id: 'limpieza', rx: /limpieza|profilaxis|detartraje/i, label: 'limpieza', meses: function (cfg, cb) { return Number(cfg.ctrlLimpiezaMeses) || 6; } },
+  /* limpieza: también cuenta el arreglo de una caries (restauración): a los 6 meses de lo último que se hizo, se lo invita a
+     la limpieza. Así el que vino por una caries y nunca se hizo una limpieza también recibe la invitación */
+  { id: 'limpieza', rx: /limpieza|profilaxis|detartraje|restauraci[oó]n|carie|resina|obturaci[oó]n/i, label: 'limpieza', meses: function (cfg, cb) { return Number(cfg.ctrlLimpiezaMeses) || 6; } },
   { id: 'blanqueamiento', rx: /blanqueamiento/i, label: 'sesión de blanqueamiento', meses: function (cfg, cb) { return cb.blanqMeses; } },
   { id: 'orto', rx: /ortodoncia|ligas|bracket|arco/i, label: 'sesión de ortodoncia', dias: function (cfg) { return Number(cfg.ctrlOrtoDias) || 30; } }];
 function botCandidatos(hoy, cb, datos) {
@@ -2797,7 +2799,7 @@ var BOT_V_PANEL = '2026-12-18-bot';
    Modos (Ajustes del panel): apagado · simulacion (anota, no manda) ·
    prueba (manda todo a TU número) · real (manda a los pacientes).
    ===================================================================== */
-var BOT_V = '2026-12-23-bot';
+var BOT_V = '2026-12-24-bot';
 var WA_API = 'https://graph.facebook.com/v21.0/';
 var BOT_TOPE_PRUEBA = 5;          // en modo prueba, como mucho 5 mensajes por corrida (a tu número)
 var BOT_HORAS = [8, 20];          // nunca manda fuera de 8:00–20:00 de Bolivia

@@ -6991,7 +6991,8 @@ function cumples(){
    --------------------------------------------------------------------- */
 function reglasCtrl(){
   return [
-    {id:'limpieza', rx:/limpieza|profilaxis|detartraje/i, icono:'🪥',
+    /* el arreglo de una caries también cuenta: a los meses de lo último, se lo invita a la limpieza (igual que el bot) */
+    {id:'limpieza', rx:/limpieza|profilaxis|detartraje|restauraci[oó]n|carie|resina|obturaci[oó]n/i, icono:'🪥',
      dias:Math.round((num(CFG.ctrlLimpiezaMeses)||6)*30.4),
      label:'Limpieza', motivo:'su limpieza de control'},
     {id:'orto', rx:/ortodoncia|ligas|bracket|arco/i, icono:'🦷',

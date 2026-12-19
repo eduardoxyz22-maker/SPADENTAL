@@ -2624,7 +2624,9 @@ function doBotListo(k, ses) {
    Las mismas reglas que Recordatorios del panel. Una sola vez por cita / control / cumpleaños
    (la «clave» queda en la bandeja), un mensaje por paciente por día, y nadie que pidió la baja. */
 var BOT_REGLAS = [
-  { id: 'limpieza', rx: /limpieza|profilaxis|detartraje/i, label: 'limpieza', meses: function (cfg, cb) { return Number(cfg.ctrlLimpiezaMeses) || 6; } },
+  /* limpieza: también cuenta el arreglo de una caries (restauración): a los 6 meses de lo último que se hizo, se lo invita a
+     la limpieza. Así el que vino por una caries y nunca se hizo una limpieza también recibe la invitación */
+  { id: 'limpieza', rx: /limpieza|profilaxis|detartraje|restauraci[oó]n|carie|resina|obturaci[oó]n/i, label: 'limpieza', meses: function (cfg, cb) { return Number(cfg.ctrlLimpiezaMeses) || 6; } },
   { id: 'blanqueamiento', rx: /blanqueamiento/i, label: 'sesión de blanqueamiento', meses: function (cfg, cb) { return cb.blanqMeses; } },
   { id: 'orto', rx: /ortodoncia|ligas|bracket|arco/i, label: 'sesión de ortodoncia', dias: function (cfg) { return Number(cfg.ctrlOrtoDias) || 30; } }];
 function botCandidatos(hoy, cb, datos) {

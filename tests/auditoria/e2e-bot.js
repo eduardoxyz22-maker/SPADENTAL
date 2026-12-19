@@ -263,6 +263,18 @@ OK('12 al abrir el chatbot, el panel deja en «_Bot» los Ajustes que el bot nec
 OK('12 el panel no escribe en la bandeja «_WhatsApp» (es solo del bot)', pg.ctx.botFilasWa().length === 0);
 const srcPanel = require('fs').readFileSync(PANEL_GS, 'utf8');
 OK('12 el Apps Script del panel NO usa UrlFetchApp ni ScriptApp (no pide permisos nuevos)', !/UrlFetchApp|ScriptApp/.test(srcPanel));
+/* 13 · caries → invitación a la limpieza (servidor nuevo, datos ficticios) */
+const s3 = gsServer(BOT, { UrlFetchApp, ScriptApp }); s3.ctx.Date = s.ctx.Date;
+const sv3 = r => s3.ctx.doSave(Object.assign({ clinicaId: CID, hora: '10:00', profesional: 'Dra. Mirna', tipo: 'Recurrente', canal: 'Facebook', servicios: [], total: 0, acuenta: 0, saldo: 0, pagos: [], cobrosPosteriores: [], cobroInicialFechado: true }, r), null, adm);
+sv3({ id: 'r1', fecha: '2026-06-10', paciente: 'Kiko Caries', celular: '72011111', estado: 'Atendido', servicios: srv('Restauración de carie') });
+sv3({ id: 'r2', fecha: '2026-06-12', paciente: 'Lola Restauracion', celular: '72022222', estado: 'Atendido', servicios: srv('Restauración') });
+sv3({ id: 'r3', fecha: '2026-06-10', paciente: 'Memo Extraccion', celular: '72033333', estado: 'Atendido', servicios: srv('Extracción') });
+sv3({ id: 'r4a', fecha: '2026-06-01', paciente: 'Nora Limpieza Y Caries', celular: '72044444', estado: 'Atendido', servicios: srv('Limpieza dental') });
+sv3({ id: 'r4b', fecha: '2026-09-01', paciente: 'Nora Limpieza Y Caries', celular: '72044444', estado: 'Atendido', servicios: srv('Restauración de carie') });
+sv3({ id: 'r5', fecha: '2025-01-10', paciente: 'Oto Caries Vieja', celular: '72055555', estado: 'Atendido', servicios: srv('Restauración de carie') });
+const C3 = s3.ctx.botCandidatos('2026-12-16', s3.ctx.botCfgLeer()).filter(c => c.tipo === 'control');
+OK('13 caries: Kiko y Lola (se arreglaron una caries hace 6 meses) reciben la invitación a la limpieza', JSON.stringify(C3.map(c => c.paciente).sort()) === JSON.stringify(['Kiko Caries', 'Lola Restauracion']) && C3.every(c => c.regla === 'limpieza' && c.vars[2] === 'limpieza'), C3.map(c => [c.paciente, c.regla, c.vars]));
+OK('13 caries: no Memo (extracción), no Oto (muy vieja), y Nora todavía no (la caries de septiembre corre los 6 meses)', !C3.some(c => /Memo|Oto|Nora/.test(c.paciente)));
 OK('ninguna plantilla salió con variables o botones de más o de menos', malArmadas.length === 0, malArmadas);
 OK('sin salir a la red: todo fue al WhatsApp simulado', enviados.every(e => /^https:\/\/graph\.facebook\.com\//.test(e.url)));
 console.log(fallas ? 'FALLAS ' + fallas : 'TODO OK'); process.exit(fallas ? 1 : 0);
