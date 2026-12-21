@@ -74,8 +74,8 @@ Si toca **«Sí, quiero agendar»**, el bot le manda la lista de horarios libres
 («¡Genial, Ana! 🙌 … Elegí el que te quede mejor») y al final «Que me escriba recepción». Lo que elige queda en
 📅 «Por responder» para que recepción lo agende: el bot nunca escribe la cita.
 
-⚠️ **El bot no debe publicarse con esta versión hasta que Meta apruebe la plantilla**: si no existe, el envío
-falla y ese paciente no la vuelve a recibir. Para volver al turno propuesto, se vacía el nombre en la hoja «_Bot»
+⚠️ **El bot no debe publicarse con esta versión hasta que Meta apruebe la plantilla**: si no existe, Meta
+rechaza el envío (error 132001), la fila queda «error» y el bot lo vuelve a intentar cada día, sin que le llegue nada. Para volver al turno propuesto, se vacía el nombre en la hoja «_Bot»
 (`plantillas` › `limpieza`: `""`).
 
 ---

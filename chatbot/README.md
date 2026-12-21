@@ -6,9 +6,14 @@ oficial de Meta, sin riesgo de bloqueo):
 - **📅 Citas de mañana** → el paciente toca **«Confirmo»**, **«Reprogramar»** o **«Recepción»**. Lo que toca aparece en
   📅 Citas del panel («✅ confirmó por WhatsApp» / «↺ pidió reprogramar · llamala»). La cita del lunes se avisa
   el **sábado** (el domingo el bot no escribe), siempre con la fecha exacta.
-- **🪥 Limpieza y blanqueamiento** → le **propone un día y una hora libres** de la agenda (los días y horas se
-  eligen en Ajustes). «Sí, me sirve» / «Otro horario» (lista de horarios libres) / «Ahora no». El bot **no
-  agenda**: recepción lo agenda con un toque desde 📅 Citas › «Por responder». No le escribe a quien ya tiene una cita.
+- **🪥 Limpieza** (también al que se arregló una caries) → la invitación `invitacion_limpieza`, de vos: «Hace 6 meses
+  te hiciste tu limpieza / tu curación…», para qué sirve, cada 6 meses y «¿Te gustaría agendar? Vos elegís el día y la
+  hora». **No propone fecha**: «Sí, quiero agendar» le muestra la lista de horarios libres y él elige (o «Que me escriba
+  recepción») / «Ahora no».
+- **✨ Blanqueamiento** → le **propone un día y una hora libres** de la agenda (los días y horas se
+  eligen en Ajustes). «Sí, me sirve» / «Otro horario» (lista de horarios libres) / «Ahora no».
+- En los dos el bot **no agenda**: recepción lo agenda con un toque desde 📅 Citas › «Por responder». No le escribe a
+  quien ya tiene una cita.
 - **🎂 Cumpleaños** → un saludo el mismo día (el del domingo, el lunes).
 - **Lo que escriben** → «confirmo», «ahí estaré», «los dos» confirman; «no puedo» pide reprogramar; «sí», «ok» o
   «gracias» → le pregunta una vez con botones; «dolor», «sangra», «se me rompió» → 🚨 urgente para recepción.

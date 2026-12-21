@@ -17,7 +17,7 @@ var BOT_DEF = { modo: 'apagado', numeroPrueba: '', numeroClinica: '', hora: 9, t
   /* limpieza (21/12/2026, dueño: «dar fecha y hora es muy invasivo, que él elija»): la invitación le recuerda qué se hizo y hace
      cuánto, para qué sirve la limpieza, y le pregunta si quiere agendar; si toca «Sí», el bot le muestra los horarios libres y él
      elige. Va de vos, igual que las respuestas que siguen. Blanqueamiento sigue con el turno propuesto (propuesta_control). */
-  /* limpieza y blanqueamiento: el bot propone un día y una hora libres de la agenda (recepción agenda con un toque).
+  /* blanqueamiento (y limpieza, si se vacía plantillas.limpieza): el bot propone un día y una hora libres de la agenda (recepción agenda con un toque).
      Días: 1 lunes … 6 sábado (domingo nunca); el sábado solo hasta «sabadoHasta» */
   propuesta: { activa: true, feriados: true, cerrados: [], dias: [1, 2, 3, 4, 5, 6], horas: ['09:00', '10:00', '11:00', '15:00', '16:00', '17:00'], sabadoHasta: '12:00', desdeDias: 2, hastaDias: 10 },
   /* lo que el bot necesita de los Ajustes del panel (el proyecto del bot no los tiene): lo copia el panel al abrir el chatbot */
