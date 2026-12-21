@@ -14,7 +14,7 @@ const BOT = path.join(__dirname, '..', '..', 'chatbot', 'dist', SPA ? 'bot-spa.g
 let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PASS ' : 'FAIL ') + String(t).padEnd(78), x === undefined ? '' : JSON.stringify(x)); };
 
 /* WhatsApp simulado, con las reglas de Meta que importan */
-const PLANT = { recordatorio_cita: [4, 3], control_pendiente: [3, 2], propuesta_control: [5, 3], feliz_cumple: [2, 0] };
+const PLANT = { recordatorio_cita: [4, 3], control_pendiente: [3, 2], propuesta_control: [5, 3], invitacion_limpieza: [4, 2], feliz_cumple: [2, 0] };
 const enviados = [], malos = []; let nWa = 0; const sinWa = { '59170100014': 1 };
 const UrlFetchApp = { fetch: (url, o) => { const b = JSON.parse(o.payload); enviados.push({ url, b });
   if (b.type === 'template') { const pl = PLANT[b.template.name], cs = b.template.components || [];
@@ -68,6 +68,9 @@ const filaDe = (pac, tipo) => bandeja().filter(f => f.paciente === pac && (!tipo
 /* 0 · los horarios que se proponen se validan */
 OK('0 una hora imposible no se guarda', s.ctx.doBotCfg({ propuesta: { horas: ['25:00'] } }, adm).error === 'hora_invalida');
 s.ctx.doBotCfg({ propuesta: { dias: [0, 1, 2, 3, 4, 5, 6] } }, adm);
+/* acá se prueba el turno propuesto (blanqueamiento, y limpieza sin la invitación nueva): la invitación a la limpieza
+   («que él elija», 21/12/2026) se prueba en e2e-bot-limpieza.js. Sin el nombre de la plantilla, la limpieza vuelve al turno propuesto */
+{ const c0 = s.ctx.botCfgLeer(); c0.plantillas.limpieza = ''; s.ctx.botCfgEscribir(c0); }
 OK('0 el domingo nunca entra en los días para proponer', s.ctx.botCfgLeer().propuesta.dias.join() === '1,2,3,4,5,6', s.ctx.botCfgLeer().propuesta);
 
 /* 1 · sábado: las citas del lunes salen hoy, con su fecha */

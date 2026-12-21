@@ -2334,7 +2334,10 @@ var BOT_DEF = { modo: 'apagado', numeroPrueba: '', numeroClinica: '', hora: 9, t
   tipos: { cita: true, control: true, cumple: true },
   reglas: { limpieza: true, blanqueamiento: true, orto: false },
   blanqMeses: 12, ventanaDias: 30,
-  plantillas: { cita: 'recordatorio_cita', control: 'control_pendiente', cumple: 'feliz_cumple', propuesta: 'propuesta_control' },
+  plantillas: { cita: 'recordatorio_cita', control: 'control_pendiente', cumple: 'feliz_cumple', propuesta: 'propuesta_control', limpieza: 'invitacion_limpieza' },
+  /* limpieza (21/12/2026, dueño: «dar fecha y hora es muy invasivo, que él elija»): la invitación le recuerda qué se hizo y hace
+     cuánto, para qué sirve la limpieza, y le pregunta si quiere agendar; si toca «Sí», el bot le muestra los horarios libres y él
+     elige. Va de vos, igual que las respuestas que siguen. Blanqueamiento sigue con el turno propuesto (propuesta_control). */
   /* limpieza y blanqueamiento: el bot propone un día y una hora libres de la agenda (recepción agenda con un toque).
      Días: 1 lunes … 6 sábado (domingo nunca); el sábado solo hasta «sabadoHasta» */
   propuesta: { activa: true, feriados: true, cerrados: [], dias: [1, 2, 3, 4, 5, 6], horas: ['09:00', '10:00', '11:00', '15:00', '16:00', '17:00'], sabadoHasta: '12:00', desdeDias: 2, hastaDias: 10 },
@@ -2629,6 +2632,9 @@ var BOT_REGLAS = [
   { id: 'limpieza', rx: /limpieza|profilaxis|detartraje|restauraci[oó]n|carie|resina|obturaci[oó]n/i, label: 'limpieza', meses: function (cfg, cb) { return Number(cfg.ctrlLimpiezaMeses) || 6; } },
   { id: 'blanqueamiento', rx: /blanqueamiento/i, label: 'sesión de blanqueamiento', meses: function (cfg, cb) { return cb.blanqMeses; } },
   { id: 'orto', rx: /ortodoncia|ligas|bracket|arco/i, label: 'sesión de ortodoncia', dias: function (cfg) { return Number(cfg.ctrlOrtoDias) || 30; } }];
+var BOT_RX_LIMP = /limpieza|profilaxis|detartraje/i;
+/* «6 meses» desde lo último que se hizo (redondeado; nunca menos de 1 mes) */
+function botHaceTxt(desde, hoy) { var n = Math.max(1, Math.round(botDias(desde, hoy) / 30.4)); return n === 1 ? '1 mes' : n + ' meses'; }
 function botCandidatos(hoy, cb, datos) {
   hoy = hoy || botHoy(); cb = cb || botCfgLeer();
   var L = datos || doList({ rol: 'admin', prof: '' }), cfg = botPanelCfg(cb), regs = L.registros || [], clin = botClinica(cb);
@@ -2646,7 +2652,7 @@ function botCandidatos(hoy, cb, datos) {
   var pac = {};
   regs.forEach(function (r) {
     var k = fClavePac(r.paciente); if (!k) return;
-    var p = pac[k] = pac[k] || { nombre: String(r.paciente || '').trim(), tel: '', telF: '', prox: '', ult: {}, nac: '', hora: '', horaF: '' };
+    var p = pac[k] = pac[k] || { nombre: String(r.paciente || '').trim(), tel: '', telF: '', prox: '', ult: {}, ultLimp: false, nac: '', hora: '', horaF: '' };
     if (r.celular && (r.fecha || '') >= p.telF) { p.tel = botTel(r.celular) || p.tel; p.telF = r.fecha || ''; }
     if (r.nac) p.nac = r.nac;
     if (r.estado === 'Agendada' && (r.fecha || '') >= hoy && (!p.prox || r.fecha < p.prox)) p.prox = r.fecha;
@@ -2655,7 +2661,13 @@ function botCandidatos(hoy, cb, datos) {
     /* la hora a la que suele venir: se le propone una parecida */
     if (r.hora && (r.fecha || '') >= p.horaF) { p.hora = r.hora; p.horaF = r.fecha || ''; }
     var txt = (r.servicios || []).map(function (s) { return (s && (s.nom || '')) + ' ' + (s && (s.det || '')); }).join(' ');
-    BOT_REGLAS.forEach(function (g) { if (g.rx.test(txt) && (r.fecha || '') > (p.ult[g.id] || '')) p.ult[g.id] = r.fecha || ''; });
+    BOT_REGLAS.forEach(function (g) {
+      if (!g.rx.test(txt)) return;
+      var f = r.fecha || '', esLimp = g.id === 'limpieza' && BOT_RX_LIMP.test(txt);
+      /* lo último de la limpieza: ¿fue una limpieza o el arreglo de una caries? (el mismo día, gana la limpieza) */
+      if (f > (p.ult[g.id] || '')) { p.ult[g.id] = f; if (g.id === 'limpieza') p.ultLimp = esLimp; }
+      else if (esLimp && f === p.ult[g.id]) p.ultLimp = true;
+    });
   });
   (L.pacientes || []).forEach(function (fp) { var k = fClavePac(fp.nombre); if (k && pac[k] && fp.nac) pac[k].nac = fp.nac; });
   /* a un celular que ya recibió algo hoy solo le puede llegar otra cita (dos familiares con el mismo celular) */
@@ -2677,8 +2689,15 @@ function botCandidatos(hoy, cb, datos) {
       var desde = p.ult[g.id]; if (!desde) return;
       var dias = g.dias ? g.dias(cfg) : Math.round(g.meses(cfg, cb) * 30.4), toca = botSumaDias(desde, dias), atraso = botDias(toca, hoy);
       if (atraso < 0 || atraso > cb.ventanaDias) return;
-      add({ tipo: 'control', clave: 'control|' + k + '|' + g.id + '|' + desde, paciente: p.nombre, pk: k, tel: p.tel, regla: g.id, horaPref: p.hora, desde: desde,
-        vars: [botNombrePila(p.nombre), clin, g.label], botones: ['AGENDA|' + k + '|' + g.id, 'NO|' + k + '|' + g.id], prioridad: 2 });
+      var c = { tipo: 'control', clave: 'control|' + k + '|' + g.id + '|' + desde, paciente: p.nombre, pk: k, tel: p.tel, regla: g.id, horaPref: p.hora, desde: desde,
+        vars: [botNombrePila(p.nombre), clin, g.label], botones: ['AGENDA|' + k + '|' + g.id, 'NO|' + k + '|' + g.id], prioridad: 2 };
+      /* limpieza: «Hace 6 meses te hiciste tu limpieza / tu curación en …» y «Sí, quiero agendar» le muestra los horarios libres */
+      if (g.id === 'limpieza' && cb.plantillas.limpieza) {
+        c.plantilla = 'limpieza';
+        c.vars = [botNombrePila(p.nombre), botHaceTxt(desde, hoy), p.ultLimp ? 'tu limpieza' : 'tu curación', clin];
+        c.botones = ['ELEGIR|' + k + '|' + g.id, 'NO|' + k + '|' + g.id];
+      }
+      add(c);
     });
   });
   /* 3 · cumpleaños de hoy; el lunes, también los del domingo (el saludo no dice «hoy») */
@@ -2758,7 +2777,7 @@ function botElegirTurno(libres, pref) {
 function botAsignarTurnos(lote, hoy, cb, regs, filas) {
   var P = cb.propuesta || BOT_DEF.propuesta;
   if (!P.activa || !cb.plantillas.propuesta) return lote;
-  var ctl = lote.filter(function (c) { return c.tipo === 'control' && (c.regla === 'limpieza' || c.regla === 'blanqueamiento'); });
+  var ctl = lote.filter(function (c) { return c.tipo === 'control' && !c.plantilla && (c.regla === 'limpieza' || c.regla === 'blanqueamiento'); });
   if (!ctl.length) return lote;
   var libres = botHuecos(hoy, cb, regs, botTurnosTomados(hoy, cb.modo, 0, filas));
   ctl.forEach(function (c) {
@@ -2779,7 +2798,7 @@ function doBotVer(ses) {
     candidatos: cands.slice(0, 300).map(function (c) { return { tipo: c.tipo, paciente: c.paciente, tel: c.tel, vars: c.vars, regla: c.regla || '', clave: c.clave, turno: c.turno || null }; }),
     bandeja: filas.filter(function (f) { return f.tipo !== 'ajuste'; }).slice(-200).reverse() };
 }
-var BOT_V_PANEL = '2026-12-18-bot';
+var BOT_V_PANEL = '2026-12-21-bot';
 /* ===== fin CHATBOT · lo que ve el panel ===== */
 
 /* =====================================================================
@@ -2799,7 +2818,7 @@ var BOT_V_PANEL = '2026-12-18-bot';
    Modos (Ajustes del panel): apagado · simulacion (anota, no manda) ·
    prueba (manda todo a TU número) · real (manda a los pacientes).
    ===================================================================== */
-var BOT_V = '2026-12-24-bot';
+var BOT_V = '2026-12-25-bot';
 var WA_API = 'https://graph.facebook.com/v21.0/';
 var BOT_TOPE_PRUEBA = 5;          // en modo prueba, como mucho 5 mensajes por corrida (a tu número)
 var BOT_HORAS = [8, 20];          // nunca manda fuera de 8:00–20:00 de Bolivia
@@ -3093,7 +3112,8 @@ function botEntrante(meta) {
         } else if (ctls.length) {
           var f0 = ctls[ctls.length - 1], q = f0.clave.split('|'), t0 = botTurnoDe(f0.detalle);
           ref = f0;
-          if (t0) { txt = '¿Le reservamos el ' + botDiaTxt(t0.fecha) + ' a las ' + t0.hora + ' h? 👇'; bts = [{ id: pre + 'SI|' + q[1] + '|' + q[2], title: 'Sí, me sirve' }, { id: pre + 'OTRO|' + q[1] + '|' + q[2], title: 'Otro horario' }, { id: pre + 'NO|' + q[1] + '|' + q[2], title: 'Ahora no' }]; }
+          if (botVos(f0, cb)) { txt = '¿Querés ver los horarios libres para tu limpieza? 👇'; bts = [{ id: pre + 'ELEGIR|' + q[1] + '|' + q[2], title: 'Sí, quiero agendar' }, { id: pre + 'NO|' + q[1] + '|' + q[2], title: 'Ahora no' }]; }
+          else if (t0) { txt = '¿Le reservamos el ' + botDiaTxt(t0.fecha) + ' a las ' + t0.hora + ' h? 👇'; bts = [{ id: pre + 'SI|' + q[1] + '|' + q[2], title: 'Sí, me sirve' }, { id: pre + 'OTRO|' + q[1] + '|' + q[2], title: 'Otro horario' }, { id: pre + 'NO|' + q[1] + '|' + q[2], title: 'Ahora no' }]; }
           else { txt = '¿Quiere que le reservemos un horario? 👇'; bts = [{ id: pre + 'AGENDA|' + q[1] + '|' + q[2], title: 'Quiero agendar' }, { id: pre + 'NO|' + q[1] + '|' + q[2], title: 'Ahora no' }]; }
           if (repro && t0) { botAnotarMensaje(ctx, texto, '', pacTxt, true); ctx.orig = f0; botAccion(['OTRO', q[1], q[2]], ctx); return; }
         }
@@ -3116,6 +3136,8 @@ function botEntrante(meta) {
   return hechos;
 }
 function botVarsDe(f) { try { return JSON.parse(f.variables || '[]'); } catch (e) { return []; } }
+/* la invitación a la limpieza va de vos: lo que el bot contesta después, también (las demás, de usted como siempre) */
+function botVos(f, cb) { return !!(f && cb && cb.plantillas && cb.plantillas.limpieza && f.plantilla === cb.plantillas.limpieza); }
 /* lo que hace cada botón (o un texto que se entendió) */
 function botAccion(partes, ctx) {
   var acc = partes[0], cb = ctx.cb, hoy = ctx.hoy, m = ctx.m, orig = ctx.orig, modo = ctx.esPrueba ? 'prueba' : 'real', num = ctx.num, contestar = ctx.contestar;
@@ -3146,19 +3168,20 @@ function botAccion(partes, ctx) {
   };
   var regla = (BOT_REGLAS.filter(function (g) { return g.id === partes[2]; })[0] || {}).label || 'cita';
   if (acc === 'SI' || acc === 'TURNO') {
-    var fc = filaCtl(); if (!nom && fc) nom = botNombrePila(fc.paciente);
+    var fc = filaCtl(), vos = botVos(fc, cb); if (!nom && fc) nom = botNombrePila(fc.paciente);
     var tu = acc === 'TURNO' ? { fecha: String(partes[3] || ''), hora: String(partes[4] || '') } : botTurnoDe(fc && fc.detalle);
     if (!fc || !tu || !/^\d{4}-\d{2}-\d{2}$/.test(tu.fecha) || !/^\d{2}:\d{2}$/.test(tu.hora)) { botAccion(['AGENDA', partes[1], partes[2]], ctx); return; }
     var L = doList({ rol: 'admin', prof: '' });
     if (botTurnoLibre(tu, hoy, cb, L.registros, fc.fila, modo)) {
       if (acc === 'TURNO') botHojaWa().getRange(fc.fila, 13, 1, 1).setValues([[botTexto(('turno ' + tu.fecha + ' ' + tu.hora + ' · ' + String(fc.detalle || '').replace(/^turno \S+ \S+ · ?/, '')).slice(0, 500))]]);
       botResponderFila(fc.fila, (acc === 'SI' ? 'Aceptó el turno ' : 'Eligió el turno ') + botDiaTxt(tu.fecha) + ' · ' + tu.hora + ' 📅' + escr, 'respondido');
-      contestar(m.from, '¡Gracias' + (nom ? ' ' + nom : '') + '! Anotamos el ' + botDiaTxt(tu.fecha) + ' a las ' + tu.hora + ' h para su ' + regla + '. Recepción le confirma la cita en breve 🦷');
+      contestar(m.from, vos ? '¡Listo' + (nom ? ', ' + nom : '') + '! Anotamos el ' + botDiaTxt(tu.fecha) + ' a las ' + tu.hora + ' h para tu ' + regla + '. Recepción te confirma la cita en breve 🦷'
+        : '¡Gracias' + (nom ? ' ' + nom : '') + '! Anotamos el ' + botDiaTxt(tu.fecha) + ' a las ' + tu.hora + ' h para su ' + regla + '. Recepción le confirma la cita en breve 🦷');
       ctx.hechos.push('turno');
     } else {
       var paso = tu.fecha <= hoy;
       botResponderFila(fc.fila, paso ? 'Aceptó, pero ese turno ya pasó' : 'Aceptó, pero el turno ya se ocupó', 'respondido');
-      botMandarLista(fc, partes, ctx, (paso ? 'Ese horario ya pasó 😕' : 'Ese horario se acaba de ocupar 😕') + ' ¿Cuál de estos le queda bien?');
+      botMandarLista(fc, partes, ctx, (paso ? 'Ese horario ya pasó 😕' : 'Ese horario se acaba de ocupar 😕') + (vos ? ' ¿Cuál de estos te queda bien?' : ' ¿Cuál de estos le queda bien?'));
       ctx.hechos.push('turno ocupado');
     }
     return;
@@ -3167,6 +3190,14 @@ function botAccion(partes, ctx) {
     var fo = filaCtl(); if (fo) botResponderFila(fo.fila, 'Pidió otro horario' + escr, 'respondido');
     botMandarLista(fo, partes, ctx, 'Claro 🙌 Estos horarios están libres. ¿Cuál le queda bien?');
     ctx.hechos.push('otro horario'); return;
+  }
+  /* «Sí, quiero agendar» de la invitación a la limpieza: los horarios libres, y él elige (o que le escriba recepción) */
+  if (acc === 'ELEGIR') {
+    var fe = filaCtl(); if (!nom && fe) nom = botNombrePila(fe.paciente);
+    if (fe) botResponderFila(fe.fila, 'Quiere agendar 📅 (le mostramos los horarios)' + escr, 'respondido');
+    else botAnotar({ clave: 'resp|' + m.id, tipo: 'respuesta', paciente: '', tel: ctx.tel }, cb.modo, 'respondido', '', '', m.id, 'Quiere agendar');
+    botMandarLista(fe, partes, ctx, '¡Genial' + (nom ? ', ' + nom : '') + '! 🙌 Estos son los horarios libres de los próximos días. Elegí el que te quede mejor 👇\nSi ninguno te sirve, tocá «Que me escriba recepción» y coordinamos el día que prefieras.');
+    ctx.hechos.push('elegir horario'); return;
   }
   if (acc === 'AGENDA') {
     var fa = filaCtl() || orig;
@@ -3178,13 +3209,14 @@ function botAccion(partes, ctx) {
     var fr = partes[1] === 'cita' ? ((orig && orig.clave.indexOf('cita|' + partes[2] + '|') === 0) ? orig : botBandejaPorClave('cita|' + partes[2] + '|', modo))
       : (partes.length >= 3 ? (function () { var pr = 'control|' + partes[2] + '|' + partes[3] + '|'; return (orig && orig.clave.indexOf(pr) === 0) ? orig : botBandejaPorClave(pr, modo); })() : orig);
     if (fr) botResponderFila(fr.fila, 'Quiere hablar con recepción 💬', 'respondido');
+    if (botVos(fr, cb)) { contestar(m.from, 'Con gusto 🙌 Recepción te escribe' + num() + ' para coordinar el día y la hora.'); ctx.hechos.push('recepción'); return; }
     else botAnotar({ clave: 'resp|' + m.id, tipo: 'respuesta', paciente: '', tel: ctx.tel }, cb.modo, 'respondido', '', '', m.id, 'Quiere hablar con recepción');
     contestar(m.from, 'Con gusto 🙌 Recepción le escribe' + num() + ' en cuanto pueda.' + (partes[1] === 'cita' ? ' Su cita sigue en pie mientras tanto.' : ''));
     ctx.hechos.push('recepción'); return;
   }
   if (acc === 'NO') {
     var fn = partes.length >= 3 ? filaCtl() : orig; if (fn) botResponderFila(fn.fila, 'Ahora no', 'respondido');
-    contestar(m.from, 'Entendido 🙌 Cuando quiera agendar, escríbanos' + num(' al ') + '.');
+    contestar(m.from, botVos(fn, cb) ? 'Entendido 🙌 Cuando quieras agendar, escribinos' + num(' al ') + '.' : 'Entendido 🙌 Cuando quiera agendar, escríbanos' + num(' al ') + '.');
     ctx.hechos.push('ahora no'); return;
   }
   botAnotar({ clave: 'msj|' + m.id, tipo: 'mensaje', paciente: orig ? orig.paciente : '', tel: ctx.tel }, cb.modo, 'recibido', '', '', m.id, String(partes.join('|')).slice(0, 400));
@@ -3196,7 +3228,7 @@ function botMandarLista(fila, partes, ctx, texto) {
   var L = doList({ rol: 'admin', prof: '' }), libres = botHuecos(ctx.hoy, cb, L.registros, botTurnosTomados(ctx.hoy, modo, fila ? fila.fila : 0)).slice(0, 8);
   var filas = libres.map(function (t) { return { id: pre + 'TURNO|' + partes[1] + '|' + partes[2] + '|' + t.fecha + '|' + t.hora, title: botDiaCorto(t.fecha) + ' · ' + t.hora }; });
   filas.push({ id: pre + 'RECEP|control|' + partes[1] + '|' + partes[2], title: 'Que me escriba recepción' });
-  if (!libres.length) texto = 'Esta semana no nos quedan horarios libres para proponerle 😕';
+  if (!libres.length) texto = botVos(fila, cb) ? 'Estos días no nos quedan horarios libres para proponerte 😕 Tocá «Que me escriba recepción» y te buscamos un lugar.' : 'Esta semana no nos quedan horarios libres para proponerle 😕';
   var r = ctx.habla ? waLista(ctx.m.from, texto, 'Ver horarios', filas) : { ok: false, error: 'modo ' + cb.modo };
   botAnotar({ clave: 'lista|' + (fila ? fila.fila : 0), tipo: 'lista', paciente: fila ? fila.paciente : '', tel: ctx.tel }, cb.modo, r.ok ? 'enviado' : 'error', '', '', r.id || '', libres.map(function (t) { return t.fecha + ' ' + t.hora; }).join(', '));
 }

@@ -21620,7 +21620,7 @@ try{
     var cands=D.candidatos||[], hoyTxt=D.domingo?'Hoy es domingo: no manda. El lunes le tocaría':(b.modo==='real'?'Hoy le toca':'Hoy mandaría');
     var lista='<h3 class="md-aj-sub">'+hoyTxt+' ('+cands.length+')</h3>'+
       (cands.length?'<div class="tw"><table id="md-bot-cands" style="min-width:420px"><tbody>'+cands.slice(0,40).map(function(x){
-        return '<tr><td>'+(TIPO[x.tipo]||esc(x.tipo))+'</td><td>'+esc(x.paciente)+'</td><td class="mini">'+esc(cel(x.tel))+'</td><td class="mini">'+esc(x.tipo==='cita'?(x.vars[2]+' · '+x.vars[3]):x.tipo==='control'?(x.vars[2]+(x.turno?' · propone '+diaCorto(x.turno.fecha)+' '+x.turno.hora:'')):'')+'</td></tr>'}).join('')+
+        return '<tr><td>'+(TIPO[x.tipo]||esc(x.tipo))+'</td><td>'+esc(x.paciente)+'</td><td class="mini">'+esc(cel(x.tel))+'</td><td class="mini">'+esc(x.tipo==='cita'?(x.vars[2]+' · '+x.vars[3]):x.tipo==='control'?(x.vars.length===4&&/^tu /.test(x.vars[2])?'invitación a la limpieza ('+String(x.vars[2]).slice(3)+' hace '+x.vars[1]+')':x.vars[2]+(x.turno?' · propone '+diaCorto(x.turno.fecha)+' '+x.turno.hora:'')):'')+'</td></tr>'}).join('')+
         '</tbody></table></div>'+(cands.length>40?'<p class="mini">y '+(cands.length-40)+' más</p>':''):'<p class="mini">Nadie por ahora.</p>');
     var band=(D.bandeja||[]).filter(function(f){return f.tipo!=='ajuste'}).slice(0,30);
     var bandeja='<h3 class="md-aj-sub">Lo último</h3>'+
@@ -21735,6 +21735,7 @@ try{
   var PLANT={recordatorio_cita:['Hola {1} 👋\nLe recordamos su cita en {2}:\n📅 {3}\n🕐 {4}\n¿Nos confirma que viene? Toque un botón.',['Confirmo','Reprogramar','Recepción']],
     propuesta_control:['Hola {1} 😊 En {2} ya le toca su {3}. Tenemos libre el {4} a las {5}. ¿Le sirve ese horario?',['Sí, me sirve','Otro horario','Ahora no']],
     control_pendiente:['Hola {1} 😊 En {2} ya le toca su {3}. ¿Quiere que le reservemos un horario?',['Quiero agendar','Ahora no']],
+    invitacion_limpieza:['Hola {1} 😊 Hace {2} te hiciste {3} en {4}.\nEs buen momento para una limpieza de control: cuida tu boca y ayuda a mantener tus encías sanas. Lo ideal es hacerse una limpieza cada 6 meses.\n¿Te gustaría agendar tu limpieza? Vos elegís el día y la hora.',['Sí, quiero agendar','Ahora no']],
     feliz_cumple:['¡Feliz cumpleaños, {1}! 🎂 Todo el equipo de {2} le desea un día hermoso, lleno de sonrisas.',[]]};
   var CHIP={urgente:['🚨 Urgente','bad'],repro:['↺ Pidió reprogramar','warn'],turno:['📅 Aceptó un turno','ok'],agendar:['📅 Quiere agendar','info'],
     recep:['💬 Quiere hablar con recepción','info'],mensaje:['💬 Escribió','info'],numero:['⚠️ No le llega','warn'],confirmo:['✅ Confirmó','ok'],

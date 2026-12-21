@@ -15,7 +15,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
 /* WhatsApp simulado */
 const enviados = []; let nWa = 0, falla = false;
 /* como Meta: cada plantilla con su cantidad exacta de variables y de botones (si no, error 132000) */
-const PLANT = { recordatorio_cita: [4, 3], control_pendiente: [3, 2], propuesta_control: [5, 3], feliz_cumple: [2, 0] };
+const PLANT = { recordatorio_cita: [4, 3], control_pendiente: [3, 2], propuesta_control: [5, 3], invitacion_limpieza: [4, 2], feliz_cumple: [2, 0] };
 const malArmadas = [];
 const UrlFetchApp = { fetch: (url, o) => { const b = JSON.parse(o.payload); enviados.push({ url, b, auth: o.headers.Authorization });
   if (b.type === 'template') { const pl = PLANT[b.template.name], cs = b.template.components || [];
@@ -273,7 +273,7 @@ sv3({ id: 'r4a', fecha: '2026-06-01', paciente: 'Nora Limpieza Y Caries', celula
 sv3({ id: 'r4b', fecha: '2026-09-01', paciente: 'Nora Limpieza Y Caries', celular: '72044444', estado: 'Atendido', servicios: srv('Restauración de carie') });
 sv3({ id: 'r5', fecha: '2025-01-10', paciente: 'Oto Caries Vieja', celular: '72055555', estado: 'Atendido', servicios: srv('Restauración de carie') });
 const C3 = s3.ctx.botCandidatos('2026-12-16', s3.ctx.botCfgLeer()).filter(c => c.tipo === 'control');
-OK('13 caries: Kiko y Lola (se arreglaron una caries hace 6 meses) reciben la invitación a la limpieza', JSON.stringify(C3.map(c => c.paciente).sort()) === JSON.stringify(['Kiko Caries', 'Lola Restauracion']) && C3.every(c => c.regla === 'limpieza' && c.vars[2] === 'limpieza'), C3.map(c => [c.paciente, c.regla, c.vars]));
+OK('13 caries: Kiko y Lola (se arreglaron una caries hace 6 meses) reciben la invitación a la limpieza', JSON.stringify(C3.map(c => c.paciente).sort()) === JSON.stringify(['Kiko Caries', 'Lola Restauracion']) && C3.every(c => c.regla === 'limpieza' && c.plantilla === 'limpieza' && c.vars[1] === '6 meses' && c.vars[2] === 'tu curación'), C3.map(c => [c.paciente, c.regla, c.vars]));
 OK('13 caries: no Memo (extracción), no Oto (muy vieja), y Nora todavía no (la caries de septiembre corre los 6 meses)', !C3.some(c => /Memo|Oto|Nora/.test(c.paciente)));
 OK('ninguna plantilla salió con variables o botones de más o de menos', malArmadas.length === 0, malArmadas);
 OK('sin salir a la red: todo fue al WhatsApp simulado', enviados.every(e => /^https:\/\/graph\.facebook\.com\//.test(e.url)));

@@ -57,7 +57,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   const t1 = await txt(D, '#md-bot');
   OK('1 viene Apagado y lo dice', /Ahora:\s*Apagado/.test(t1), t1.slice(0, 160));
   OK('1 la dueña ve dónde elegir días y horas para proponer turnos', await D.evaluate(() => !!$('#md-bot-pa') && $('#md-bot-ph').value === '09:00, 10:00, 11:00, 15:00, 16:00, 17:00' && $('#md-bot-pdias').querySelectorAll('input[data-pd]').length === 6));
-  OK('1 a Dani (limpieza) le propondría un día y una hora', /Dani Ficticia Limpieza[\s\S]{0,80}propone (lun|mar|mié|jue|vie|sáb) \d\d\/12 \d\d:00/.test(t1), (t1.match(/Dani Ficticia Limpieza.{0,80}/) || [])[0]);
+  OK('1 a Dani (limpieza) le mandaría la invitación a la limpieza (él elige el día)', /Dani Ficticia Limpieza[\s\S]{0,80}invitación a la limpieza \(limpieza hace 6 meses\)/.test(t1), (t1.match(/Dani Ficticia Limpieza.{0,80}/) || [])[0]);
   OK('1 «Hoy mandaría»: Caro (cita de mañana) y Dani (limpieza); Ana y Bea ya recibieron', /Hoy mandaría \(2\)/i.test(t1) && /Caro Ficticia Mañana/.test(t1) && /Dani Ficticia Limpieza/.test(t1) && !/Hoy mandaría[\s\S]*Ana Ficticia Confirma[\s\S]*Lo último/i.test(t1), t1.match(/Hoy mandaría[\s\S]*?Lo último/i));
   OK('1 «Lo último»: Ana confirmó, Bea pidió reprogramar, y el error con su motivo', /Confirmó ✅/.test(t1) && /Pidió reprogramar/.test(t1) && /no salió/.test(t1) && /Template name does not exist/.test(t1));
   if (FOTOS) { await D.evaluate(() => $('#md-bot').scrollIntoView()); await D.waitForTimeout(300); await (await D.$('#md-bot')).screenshot({ path: FOTOS + '/bot-ajustes-' + (SPA ? 'spa' : 'cos') + '.png' }); }

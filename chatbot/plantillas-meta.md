@@ -2,12 +2,13 @@
 
 Meta solo deja que la clínica **escriba primero** con una plantilla aprobada. Se cargan una vez,
 Meta las revisa (de minutos a un día) y el bot las usa con los datos de cada paciente.
-Cargá las cuatro **en español (es)**, con estos nombres exactos (en minúsculas y con guion bajo):
+Cargá las cinco **en español (es)**, con estos nombres exactos (en minúsculas y con guion bajo):
 
 | Nombre | Categoría | Para qué |
 |---|---|---|
 | `recordatorio_cita` | **Utilidad** | La cita (el día antes; la del lunes, el sábado), con «Confirmo» / «Reprogramar» / «Recepción» |
-| `propuesta_control` | Marketing (Meta suele ponerla ahí) | Le toca limpieza o blanqueamiento: le propone **un día y una hora libres** |
+| `invitacion_limpieza` | Marketing | Le toca la limpieza: le recuerda qué se hizo y hace cuánto, y le pregunta si quiere agendar (**él elige** día y hora) |
+| `propuesta_control` | Marketing (Meta suele ponerla ahí) | Le toca blanqueamiento: le propone **un día y una hora libres** |
 | `control_pendiente` | Marketing | Lo mismo, pero sin turno (cuando no queda ningún horario libre para proponer) |
 | `feliz_cumple` | Marketing | Saludo de cumpleaños |
 
@@ -41,6 +42,43 @@ Le recordamos su cita en {{2}}:
 | {{2}} | Nombre de la clínica (el de Ajustes) | Ezequiel Spadental |
 | {{3}} | Día, con fecha | lunes 21/12 |
 | {{4}} | Hora (o «a confirmar») | 15:30 h |
+
+## 1b · `invitacion_limpieza` — Marketing (21/12/2026)
+
+El dueño eligió este texto: «dar fecha y hora es muy invasivo, que él elija». Va **de vos**, y lo que el bot
+contesta después también. Sirve para los que se hicieron una limpieza y para los que se arreglaron una caries
+(«tu curación»), a los 6 meses de lo último que se hicieron.
+
+**Cuerpo:**
+
+```
+Hola {{1}} 😊 Hace {{2}} te hiciste {{3}} en {{4}}.
+Es buen momento para una limpieza de control: cuida tu boca y ayuda a mantener tus encías sanas. Lo ideal es hacerse una limpieza cada 6 meses.
+¿Te gustaría agendar tu limpieza? Vos elegís el día y la hora.
+```
+
+**Pie de página:** `Respondé BAJA si no querés más mensajes.`
+
+**Botones** (tipo «Respuesta rápida», en este orden):
+1. `Sí, quiero agendar`
+2. `Ahora no`
+
+| Variable | Qué pone el bot | Ejemplo para Meta |
+|---|---|---|
+| {{1}} | Primer nombre | Ana |
+| {{2}} | Hace cuánto fue lo último | 6 meses |
+| {{3}} | `tu limpieza` o `tu curación` (si lo último fue arreglar una caries) | tu limpieza |
+| {{4}} | Nombre de la clínica (Ajustes) | Ezequiel SpaDental |
+
+Si toca **«Sí, quiero agendar»**, el bot le manda la lista de horarios libres de los próximos días
+(«¡Genial, Ana! 🙌 … Elegí el que te quede mejor») y al final «Que me escriba recepción». Lo que elige queda en
+📅 «Por responder» para que recepción lo agende: el bot nunca escribe la cita.
+
+⚠️ **El bot no debe publicarse con esta versión hasta que Meta apruebe la plantilla**: si no existe, el envío
+falla y ese paciente no la vuelve a recibir. Para volver al turno propuesto, se vacía el nombre en la hoja «_Bot»
+(`plantillas` › `limpieza`: `""`).
+
+---
 
 ## 2 · `propuesta_control` — Marketing
 
