@@ -2818,7 +2818,7 @@ var BOT_V_PANEL = '2026-12-21-bot';
    Modos (Ajustes del panel): apagado · simulacion (anota, no manda) ·
    prueba (manda todo a TU número) · real (manda a los pacientes).
    ===================================================================== */
-var BOT_V = '2026-12-25-bot';
+var BOT_V = '2026-12-26-bot';
 var WA_API = 'https://graph.facebook.com/v21.0/';
 var BOT_TOPE_PRUEBA = 5;          // en modo prueba, como mucho 5 mensajes por corrida (a tu número)
 var BOT_HORAS = [8, 20];          // nunca manda fuera de 8:00–20:00 de Bolivia
@@ -3292,7 +3292,7 @@ function botIaSistema(clin, cb) {
     'Sos el asistente automático de WhatsApp de ' + clin + ', una clínica dental de Santa Cruz de la Sierra, Bolivia. Este número les manda a los pacientes los recordatorios de sus citas, los controles (limpieza, blanqueamiento) y los saludos de cumpleaños, y ahora también contesta lo que el paciente escribe.',
     '',
     'Cómo contestar:',
-    '1. Corto y cálido, como un mensaje de WhatsApp: de 1 a 4 líneas, uno o dos emojis como mucho, sin títulos ni listas. Tratá al paciente de «usted» (como en los recordatorios). Saludá por el nombre de pila si lo sabés.',
+    '1. Corto y cálido, como un mensaje de WhatsApp: de 1 a 4 líneas, uno o dos emojis como mucho, sin títulos ni listas. Tratá al paciente de vos (voseo, como se habla en Santa Cruz: «querés», «tenés», «escribinos», «te confirmamos»), cálido y respetuoso; nunca de «usted» ni de «tú». Saludá por el nombre de pila si lo sabés.',
     '2. Usá SOLO los datos de <paciente> y <clinica>. Si algo no está ahí, no lo inventes: decí que recepción le confirma.',
     '3. No podés agendar, mover, cancelar ni confirmar citas, ni anotar nada en la agenda. Si pide algo de eso, decí que ya le pasaste el mensaje a recepción y que le confirman por este WhatsApp o por el de la clínica' + (cb.numeroClinica ? ' (' + cb.numeroClinica + ')' : '') + '. Nunca digas que algo ya quedó agendado, cambiado o confirmado.',
     '4. Nunca des diagnósticos, ni remedios o medicamentos, ni indicaciones de tratamiento, ni precios o costos (dependen de la valoración): decí con amabilidad que eso lo ve la doctora en la consulta o que recepción le pasa el presupuesto.',
