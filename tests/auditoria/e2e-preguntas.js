@@ -13,11 +13,15 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   console.log('PANEL', SPA ? 'Spa' : 'Cosmetic');
   const server = gsServer(GS); server.shimClaves = false;
   const v = server.ctx.leerVerif(); v.admin = server.ctx.shaHex('pn-duena-1'); server.ctx.guardarVerif(v);
+  /* datos para probar las preguntas que ya existían DESPUÉS de las nuevas */
+  server.handle({ action: 'pac', registro: { nombre: 'Iris Ficticia', med: {}, planes: [{ id: 'pq-plan', nombre: 'Plan ficticio', fecha: '2026-12-01', estado: 'activo', prof: '', deClinica: true, total: 200, cuotas: [], notas: '',
+    sesiones: [{ n: 1, desc: 'Etapa uno', precio: 100 }, { n: 2, desc: 'Etapa dos', precio: 100 }] }] } });
+  server.handle({ action: 'save', registro: { id: 'pq-ant', fecha: '2026-12-10', hora: '10:00', paciente: 'Julia Ficticia', profesional: '', estado: 'Anticipo', celular: '70016161', servicios: [], total: 0, acuenta: 80, saldo: 0, metodo: 'QR', pagos: [{ metodo: 'QR', monto: 80 }], anticipoPor: 'Recepción' } });
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM || '/opt/pw-browsers/chromium', args: ['--no-sandbox', '--disable-background-networking', '--disable-component-update'] });
-  const red = [], errs = [];
-  const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: process.env.FOTOS ? 2 : 1 });
+  const red = [], errs = [], dialogos = [];
+  const ctx = await b.newContext({ viewport: { width: 1366, height: 900 }, locale: 'es-BO', deviceScaleFactor: process.env.FOTOS ? 2 : 1 });
   const P = await ctx.newPage();
-  P.on('pageerror', e => errs.push(e.message)); P.on('dialog', d => d.accept());
+  P.on('pageerror', e => errs.push(e.message)); P.on('dialog', d => { dialogos.push(d.message()); d.accept() });
   await P.route('**/*', async r => { const u = r.request().url(); if (/^(file|data|blob):/.test(u)) return r.continue();
     if (/script\.google(usercontent)?\.com/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(server.handle(JSON.parse(r.request().postData() || '{}'))) });
     if (!/fonts\.g/.test(u)) red.push(u); return r.abort(); });
@@ -106,6 +110,20 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   await P.evaluate(() => { const x = [...document.querySelectorAll('#modal .preg button')].filter(e => /Terminó/.test(e.textContent))[0]; x.click(); x.click(); }); await P.waitForTimeout(1200);
   OK('doble toque guarda una sola vez', at1('Gina Ficticia').length === 1);
 
+  /* las preguntas de siempre siguen funcionando después de contestar la nueva */
+  await llenar({ pac: 'Iris Ficticia', cel: '70015151', tipo: 'Recurrente' });
+  await P.evaluate(() => { window.ASIS_PRUEBA = 1; asisLS(ASIS_LS_TOUR, 1); asisMontar() });   // Sonri se apaga solo en un navegador automático
+  await P.evaluate(() => { $('#f-paciente').dispatchEvent(new Event('input', { bubbles: true })); $('#f-paciente').dispatchEvent(new Event('change', { bubbles: true })); $('#f-plan').value = '' }); await guardar();
+  OK('paciente con plan: primero cuándo vuelve', await ve('#preg-prox')); await toca('Todavía no sabe');
+  OK('…después la pregunta del plan, sin guardar todavía', /Es una etapa del plan/.test(await P.textContent('#modal')) && !at1('Iris Ficticia').length);
+  await P.locator('#modal button', { hasText: 'Sí, es esa etapa' }).click(); await P.waitForTimeout(1300); r = at1('Iris Ficticia');
+  OK('…y se guarda una sola vez, en el plan', r.length === 1 && r[0].planId === 'pq-plan' && r[0].proxMotivo === 'Todavía sin fecha', r.map(x => [x.planId, x.proxMotivo]));
+  await P.evaluate(() => { window.ASIS_PRUEBA = 0; ASIS.montado = false; const a = $('#asis'); if (a) a.remove() });
+  dialogos.length = 0; await llenar({ pac: 'Julia Ficticia', cel: '70016161' }); await guardar(); await toca('En 1 mes'); await P.waitForTimeout(600); r = at1('Julia Ficticia');
+  OK('saldo a favor: pregunta una vez y guarda una sola atención', dialogos.filter(m => /saldo a favor/.test(m)).length === 1 && r.length === 1 && r[0].proxMotivo === 'Control en 1 mes', [dialogos.length, r.length]);
+  dialogos.length = 0; await llenar({ pac: 'Karen Ficticia', cel: '70017171' }); await P.fill('#f-prof', 'Dra. Brendada'); await guardar(); await toca('Terminó'); r = at1('Karen Ficticia');
+  OK('doctora mal escrita: pregunta una vez y guarda una sola atención', dialogos.filter(m => /Quisiste decir/.test(m)).length === 1 && r.length === 1 && r[0].profesional === 'Dra. Brenda', [dialogos.length, r.length]);
+
   /* 4 · el control aparece cuando toca, con su texto */
   const ctl = await P.evaluate(() => { const x = DATA.filter(r => r.paciente === 'Ana Ficticia')[0]; x.fecha = '2026-09-20'; const c = controles().filter(c => c.paciente === 'Ana Ficticia');
     const a = CFG.ctrlAuto; CFG.ctrlAuto = false; const off = controles().filter(c => c.paciente === 'Ana Ficticia').length; CFG.ctrlAuto = a;
@@ -116,11 +134,23 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('el WhatsApp habla de su última visita', /Su última visita fue/.test(ctl.txt || ''));
   OK('antes de tiempo no aparece y fin de mes no se corre', ctl.falta === 0 && ctl.bis === '2027-02-28');
 
+  /* la pantalla de verdad: Recordatorios › Controles, con y sin filtro de doctora, y el texto propio de la clínica */
+  const rem = await P.evaluate(() => { const x = DATA.filter(r => r.paciente === 'Ana Ficticia')[0]; x.fecha = '2026-09-20'; const mira = () => { renderRem(); return [...document.querySelectorAll('#rem-list .rem')].filter(e => /Ana Ficticia/.test(e.textContent)) };
+    closeModal(); setRadio('remf', 'controles'); const c = mira(), txt = c[0] && c[0].textContent, href = c[0] && decodeURIComponent(c[0].querySelector('a').href);
+    const s = $('#rem-prof') || [...document.querySelectorAll('select')].filter(e => [...e.options].some(o => o.text === 'Todas las doctoras') && e.closest('.view') && e.closest('.view').querySelector('#rem-list'))[0];
+    s.value = 'Dra. Mirna'; const suya = mira().length; s.value = 'Dra. Brenda'; const ajena = mira().length; s.value = ''; mira();
+    const otra = Object.assign({}, x, { id: 'pq-falto', fecha: '2026-12-15', estado: 'No asistió', proxMotivo: '' }); DATA.push(otra); const falto = mira().length; DATA.pop(); renderRem();
+    return { n: c.length, txt, href, suya, ajena, falto } });
+  OK('Recordatorios lo muestra con su nombre', rem.n === 1 && /Control a los 3 meses/.test(rem.txt), rem.txt);
+  OK('el botón de WhatsApp lleva un texto que se entiende', /Su última visita fue el 20\/09\/2026, así que ya toca su control/.test(rem.href || ''), rem.href);
+  OK('el filtro por doctora lo muestra solo en la suya', rem.suya === 1 && rem.ajena === 0, [rem.suya, rem.ajena]);
+  OK('si después faltó a una cita, el control sigue pendiente', rem.falto === 1);
+
   /* 5 · celular */
   await P.setViewportSize({ width: 375, height: 740 });
   await llenar({ pac: 'Hilda Ficticia', cel: '70014141', canal: 'Paciente antiguo' }); await guardar();
   const ancho = () => P.evaluate(() => { const m = $('#modal'); return m.scrollWidth <= m.clientWidth + 1 && [...m.querySelectorAll('.preg button,.preg input')].every(e => { const q = e.getBoundingClientRect(); return q.left >= 0 && q.right <= innerWidth }) });
-  OK('en el celular entra a lo ancho (origen)', await ancho()); await foto('3-origen-cel');
+  OK('en el celular entra a lo ancho (origen)', await ancho()); await P.evaluate(() => { const t = $('#toast'); if (t) t.classList.remove('on') }); await P.waitForTimeout(500); await foto('3-origen-cel');
   await toca('Instagram'); OK('en el celular entra a lo ancho (próxima)', await ancho()); await foto('4-prox-cel');
   await toca('Terminó');
   OK('sin errores de página', errs.length === 0, errs.slice(0, 3));

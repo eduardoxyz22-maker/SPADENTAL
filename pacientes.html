@@ -9540,7 +9540,7 @@ function origenAntesDeGuardar(){
   return true}
 function origenElegir(i){
   if(!pregSeguir())return;
-  setRadio('tipo','Nuevo'); setRadio('canal',CFG.canales[i]); closeModal(); submitAtencion()}
+  setRadio('tipo','Nuevo'); setRadio('canal',CFG.canales[i]); $('#f-canal-det').value=''; closeModal(); submitAtencion()}
 function origenOtro(){
   var d=$('#po-det').value.trim();
   if(d.length<3){toast('Escribí cómo nos conoció',1); $('#po-det').focus(); return}
