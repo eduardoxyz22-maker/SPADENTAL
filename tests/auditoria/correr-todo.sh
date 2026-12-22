@@ -23,6 +23,8 @@ if [ -x "${CHROMIUM:-/opt/pw-browsers/chromium}" ]; then
     case "$r" in "TODO OK"*) echo "OK     e2e-circuito ($p)";; *) echo "FALLA  e2e-circuito ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-sesion-paquete.js 2>&1 | tail -1)
     case "$r" in "TODO OK"*) echo "OK     e2e-sesion-paquete ($p)";; *) echo "FALLA  e2e-sesion-paquete ($p): $r"; fallas=$((fallas+1));; esac
+    r=$(PANEL=$p node -r ./netguard.js e2e-preguntas.js 2>&1 | tail -1)
+    case "$r" in "TODO OK"*) echo "OK     e2e-preguntas ($p)";; *) echo "FALLA  e2e-preguntas ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-vincular-visita.js 2>&1 | tail -1)
     case "$r" in "TODO OK"*) echo "OK     e2e-vincular-visita ($p)";; *) echo "FALLA  e2e-vincular-visita ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-fotos.js 2>&1 | tail -1)

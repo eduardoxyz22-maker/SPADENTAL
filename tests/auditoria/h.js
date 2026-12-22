@@ -87,6 +87,7 @@ function load(file, opts) {
     }
   });
   const w = dom.window, d = w.document;
+  if (!opts.preguntas) w.proxAntesDeGuardar = () => false;   // la prueba e2e-preguntas.js (ver netguard.js)
   const $ = (s) => d.querySelector(s);
   const $$ = (s) => Array.prototype.slice.call(d.querySelectorAll(s));
   const fire = (el, type) => el.dispatchEvent(new w.Event(type, { bubbles: true }));

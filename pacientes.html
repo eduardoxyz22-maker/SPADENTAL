@@ -246,6 +246,17 @@ tbody tr.destaca td{background:#FBFCF5}
 .mom.igual,.mom.nuevo{color:var(--gray);font-weight:600}
 /* Este aviso lo leen las doctoras entre paciente y paciente, de paso y sin
    anteojos: con el cuerpo de texto normal (12,5px) no se lee. */
+.preg h4{font-size:15px;margin:18px 0 8px}
+.preg .mini{margin:0 0 8px}
+.preg-op{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.preg-op.tres{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}
+.preg-op .btn,.preg-ancho{width:100%;min-height:46px;margin:0}
+.preg-op .btn small{display:block;font-size:11px;font-weight:600;opacity:.75}
+.preg-fila{display:flex;gap:8px;margin-top:8px}
+.preg-fila input{flex:1;min-width:0}.preg-fila .btn{flex:none;margin:0}
+.preg-fecha{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.preg-fecha>div{min-width:0}.preg-fecha input{width:100%}.preg-mot{grid-column:1/-1}
+.preg .preg-pie{margin:16px 0 0}
 .aviso-canal{text-align:center;padding:6px 4px 0}
 .aviso-canal .ac-cara{font-size:72px;line-height:1}
 .aviso-canal .ac-cara img{max-width:260px;width:100%;border-radius:12px;display:block;margin:0 auto}
@@ -5852,7 +5863,7 @@ function getRadio(name){var el=$$('input[name="'+name+'"]').filter(function(i){r
 function setRadio(name,val){$$('input[name="'+name+'"]').forEach(function(i){i.checked=(i.value===val)})}
 
 function clearForm(keepFecha){
-  EDIT_ID=null;
+  EDIT_ID=null; PROX_OK='';
   if(!keepFecha)$('#f-fecha').value=hoyISO();
   var d=new Date(); $('#f-hora').value=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
   if(esDoctora())$('#f-prof').value=PROF_ACTUAL;
@@ -6073,6 +6084,8 @@ function submitAtencion(){
   /* una fila marcada como paquete crea el paquete antes de guardar (ver PAQUETES) */
   /* el nombre cambiado en una visita ya guardada: ¿en toda la historia o es otra persona? */
   try{if(nombreAntesDeGuardar())return}catch(e){}
+  /* origen que no cierra y próxima visita: antes de crear ningún paquete */
+  try{if(origenAntesDeGuardar()||proxAntesDeGuardar())return}catch(e){}
   try{if(paquetesDeFilas())return}catch(e){}
   try{if(asisAntesDeGuardar())return}catch(e){}
   /* el paquete entero cargado como una sola atención (ver PAQUETES) */
@@ -7000,17 +7013,25 @@ function reglasCtrl(){
      label:'Control de ortodoncia', motivo:'su control de ortodoncia'}]}
 
 function controles(){
-  if(CFG.ctrlAuto===false)return [];
-  var hoy=hoyISO(), idx=idxPac(), reglas=reglasCtrl(), aviso=Math.max(0,num(CFG.diasCtrlAviso)), ultimo={};
+  var hoy=hoyISO(), idx=idxPac(), reglas=CFG.ctrlAuto===false?[]:reglasCtrl(), aviso=Math.max(0,num(CFG.diasCtrlAviso)), ultimo={}, ultV={};
   DATA.forEach(function(r){
     if(r.estado!=='Atendido')return;
     var k=keyPac(r.paciente); if(!k)return;
+    if(!ultV[k]||(r.fecha||'')+(r.hora||'')>=(ultV[k].fecha||'')+(ultV[k].hora||''))ultV[k]=r;
     var txt=srvText(r); if(!txt)return;
     reglas.forEach(function(g){
       if(!g.rx.test(txt))return;
       if(!ultimo[k])ultimo[k]={};
       if(!ultimo[k][g.id]||(r.fecha||'')>ultimo[k][g.id])ultimo[k][g.id]=r.fecha||''})});
   var out=[];
+  /* el control que se pidió al guardar la última visita manda sobre el automático */
+  Object.keys(ultV).forEach(function(k){
+    var r=ultV[k], n=proxMesesDe(r); if(!n)return;
+    delete ultimo[k];
+    var i=idx[k]||{}; if(i.prox)return;
+    var toca=sumarMeses(r.fecha,n), d=diasEntre(hoy,toca); if(d>aviso)return;
+    out.push({paciente:i.nombre||r.paciente, celular:i.celular||r.celular||'', desde:r.fecha, toca:toca, dias:d,
+      regla:{id:'control', icono:'🔔', label:'Control a los '+n+(n===1?' mes':' meses'), motivo:'su control'}})});
   Object.keys(ultimo).forEach(function(k){
     var i=idx[k]||{};
     if(i.prox)return;
@@ -7380,7 +7401,7 @@ function txtFrenado(f){
 function txtControl(c){
   var quien=(c.paciente||'').split(' ')[0];
   var t='Hola '+quien+'! 👋 Le escribimos de *'+clinica()+'*.\n';
-  t+='Su última '+(c.regla.id==='limpieza'?'limpieza':'sesión de ortodoncia')+' fue el '+fmtF(c.desde)+
+  t+='Su última '+(c.regla.id==='limpieza'?'limpieza':c.regla.id==='control'?'visita':'sesión de ortodoncia')+' fue el '+fmtF(c.desde)+
      ', así que ya toca '+c.regla.motivo+'.\n';
   t+='¿Le agendamos esta semana? 🦷';
   return t}
@@ -9462,6 +9483,120 @@ function faltanCanalTexto(){
   return ' En '+mesLabel(ym)+', '+n0(sin)+' de los '+n0(total)+
     ' pacientes nuevos quedaron sin canal.'}
 
+/* =====================================================================
+   DOS PREGUNTAS ANTES DE GUARDAR (12/2026)
+   1 · ORIGEN: «Nuevo» con el canal «Paciente antiguo» no puede ser, y «Otro»
+       sin detalle no dice nada: así no se sabía qué nuevos trajo la pauta.
+   2 · PRÓXIMA VISITA: casi nadie salía con fecha. Se elige una opción (fecha,
+       control en X meses, terminó, todavía no sabe) y el guardado sigue solo.
+   Van antes de paquetesDeFilas(), que ya crea el paquete: si acá cierran la
+   ventana, no se guardó nada. La respuesta de «control / terminó / no sabe»
+   queda en el motivo (proxMotivo) sin fecha, para NO crear una cita falsa.
+   ===================================================================== */
+var PROX_FIN='Terminó el tratamiento', PROX_SIN='Todavía sin fecha', PROX_OK='', PREG_ABIERTA='';
+function proxMesesDe(r){
+  var m=r&&!r.prox?String(r.proxMotivo||'').match(/^Control en (\d{1,2}) mes(es)?$/):null; return m?+m[1]:0}
+function proxResuelta(r){return proxMesesDe(r)>0||!!(r&&!r.prox&&r.proxMotivo===PROX_FIN)}
+function sumarMeses(s,n){
+  var d=parseISO(s), dia=d.getDate(), f=new Date(d.getFullYear(),d.getMonth()+n,1);
+  f.setDate(Math.min(dia,new Date(f.getFullYear(),f.getMonth()+1,0).getDate())); return iso(f)}
+function firmaPreg(){return (EDIT_ID||'nueva')+'|'+keyPac($('#f-paciente').value)+'|'+$('#f-fecha').value}
+/* un solo toque por ventana: el doble toque no guarda dos veces */
+function pregSeguir(){
+  if(!PREG_ABIERTA||PREG_ABIERTA!==firmaPreg())return false;
+  PREG_ABIERTA=''; return true}
+
+/* ---------- 1 · ¿cómo nos conoció? ---------- */
+function origenDudoso(tipo,canal,det){
+  if(tipo!=='Nuevo'||!canal)return '';
+  if(mdCanalTipo(canal)==='ant')return 'antiguo';
+  return /^otros?$/.test(asisSinTildes(canal).trim())&&!String(det||'').trim()?'otro':''}
+function origenAntesDeGuardar(){
+  var duda=origenDudoso(getRadio('tipo'),getRadio('canal'),$('#f-canal-det').value);
+  if(!duda||validar().length)return false;
+  /* corregir otra cosa de una visita ya guardada no obliga a revisar su origen */
+  var prev=EDIT_ID?DATA.filter(function(r){return r.id===EDIT_ID})[0]:null;
+  if(prev&&prev.estado!=='Agendada'&&prev.tipo===getRadio('tipo')&&prev.canal===getRadio('canal'))return false;
+  var nom=$('#f-paciente').value.trim(), quien=esc(nom.split(/\s+/)[0]), k=keyPac(nom), cel=telWa($('#f-cel').value);
+  var vistas=datosVisibles().filter(function(r){return r.id!==EDIT_ID&&esAtencion(r)})
+    .sort(function(a,b){return (b.fecha||'').localeCompare(a.fecha||'')});
+  var mismo=vistas.filter(function(r){return keyPac(r.paciente)===k})[0];
+  var porCel=!mismo&&cel?vistas.filter(function(r){return telWa(r.celular)===cel})[0]:null;
+  var pista=mismo?'📋 En el panel ya figura una visita suya del <b>'+fmtF(mismo.fecha)+'</b>.'
+    :porCel?'📱 Ese celular ya lo tiene <b>'+esc(porCel.paciente)+'</b> (visita del '+fmtF(porCel.fecha)+'). Puede ser la misma persona o un familiar.':'';
+  PREG_ABIERTA=firmaPreg();
+  openModal('<div class="preg" id="preg-origen"><h3>¿Es la primera vez que viene '+quien+'?</h3>'+
+    '<p class="hint">'+(duda==='antiguo'?'Está marcado como <b>Nuevo</b> y también como <b>Paciente antiguo</b>: tiene que ser uno de los dos.'
+      :'Marcaste <b>Otro</b>: falta decir cómo nos conoció.')+'</p>'+
+    (pista?'<div class="avisomed nota">'+pista+'</div>':'')+
+    '<h4>Sí, es nuevo. ¿Cómo nos conoció?</h4><div class="preg-op">'+
+      CFG.canales.map(function(c,i){return mdCanalTipo(c)==='ant'||/^otros?$/.test(asisSinTildes(c).trim())?''
+        :'<button type="button" class="btn sec" onclick="origenElegir('+i+')">'+esc(c)+'</button>'}).join('')+'</div>'+
+    '<div class="preg-fila"><input id="po-det" maxlength="80" aria-label="Otro, ¿cuál?" placeholder="Otro, ¿cuál? Ej. radio, un evento">'+
+      '<button type="button" class="btn sec" onclick="origenOtro()">Usar esto</button></div>'+
+    '<h4>No, ya se atendió acá antes</h4>'+
+    '<button type="button" class="btn sec preg-ancho" onclick="origenYaVino()">🔁 Ya es paciente</button>'+
+    '<p class="mini preg-pie">Si cerrás esta ventana, la atención todavía no se guarda.</p></div>');
+  return true}
+function origenElegir(i){
+  if(!pregSeguir())return;
+  setRadio('tipo','Nuevo'); setRadio('canal',CFG.canales[i]); closeModal(); submitAtencion()}
+function origenOtro(){
+  var d=$('#po-det').value.trim();
+  if(d.length<3){toast('Escribí cómo nos conoció',1); $('#po-det').focus(); return}
+  if(!pregSeguir())return;
+  var otro=CFG.canales.filter(function(c){return /^otros?$/.test(asisSinTildes(c).trim())})[0];
+  setRadio('tipo','Nuevo');
+  if(otro)setRadio('canal',otro);
+  else $$('#seg-canal input').forEach(function(x){x.checked=false});
+  $('#f-canal-det').value=d; closeModal(); submitAtencion()}
+function origenYaVino(){
+  if(!pregSeguir())return;
+  setRadio('tipo','Recurrente'); closeModal(); submitAtencion()}
+
+/* ---------- 2 · ¿cuándo vuelve? ---------- */
+function proxAntesDeGuardar(){
+  if(getRadio('estado')!=='Atendido'||!getRadio('canal')||$('#f-prox').value||PROX_OK===firmaPreg())return false;
+  var prev=EDIT_ID?DATA.filter(function(r){return r.id===EDIT_ID})[0]:null;
+  if(prev&&prev.estado!=='Agendada')return false;                 // corregir una visita vieja no pregunta
+  if(validar().length)return false;
+  var nom=$('#f-paciente').value.trim(), k=keyPac(nom), f=$('#f-fecha').value, hoy=hoyISO();
+  if(pacAjeno(nom))return false;
+  /* ya tiene otra cita más adelante: no hay nada que preguntar */
+  if(DATA.some(function(r){return esCitaPendiente(r)&&r.id!==EDIT_ID&&keyPac(r.paciente)===k&&(r.fecha||'')>=hoy&&(r.fecha||'')>f}))return false;
+  var txt=SRV.map(function(s){return s.nom||''}).join(' '), sug=0;
+  reglasCtrl().forEach(function(g){if(!sug&&g.rx.test(txt))sug=g.id==='orto'?Math.max(1,Math.round(g.dias/30.4)):(num(CFG.ctrlLimpiezaMeses)||6)});
+  var meses=[1,3,6]; if(sug&&meses.indexOf(sug)<0){meses.push(sug); meses.sort(function(a,b){return a-b})}
+  var mot=prev?'':$('#f-prox-motivo').value.trim();
+  PREG_ABIERTA=firmaPreg();
+  openModal('<div class="preg" id="preg-prox"><h3>¿Cuándo vuelve '+esc(nom.split(/\s+/)[0])+'?</h3>'+
+    '<p class="hint">Elegí una opción y la atención se guarda sola.</p>'+
+    '<h4>📅 Ya tiene fecha</h4><div class="preg-fecha">'+
+      '<div><label for="pp-f">Día</label><input type="date" id="pp-f" min="'+addDias(f>hoy?f:hoy,1)+'"></div>'+
+      '<div><label for="pp-h">Hora</label><input type="time" id="pp-h"></div>'+
+      '<div class="preg-mot"><label for="pp-m">Para qué</label><input id="pp-m" list="dl-motivo" maxlength="80" value="'+esc(mot)+'" placeholder="Ej. Continuar tratamiento"></div></div>'+
+    '<button type="button" class="btn preg-ancho" onclick="proxFecha()">Agendar y guardar</button>'+
+    '<h4>🔔 Solo un control</h4><p class="mini">No ocupa la agenda. Cuando toque, aparece en Recordatorios.</p><div class="preg-op tres">'+
+      meses.map(function(m){return '<button type="button" class="btn sec" onclick="proxControl('+m+')">En '+m+(m===1?' mes':' meses')+(m===sug?'<small>sugerido</small>':'')+'</button>'}).join('')+'</div>'+
+    '<h4>No hace falta fecha</h4><div class="preg-op">'+
+      '<button type="button" class="btn sec" onclick="proxTexto(PROX_FIN)">✅ Terminó</button>'+
+      '<button type="button" class="btn sec" onclick="proxTexto(PROX_SIN)">🤔 Todavía no sabe</button></div>'+
+    '<p class="mini preg-pie">Si cerrás esta ventana, la atención todavía no se guarda.</p></div>');
+  return true}
+function proxFecha(){
+  var f=$('#pp-f').value, base=$('#f-fecha').value>hoyISO()?$('#f-fecha').value:hoyISO();
+  if(!f){toast('Elegí el día en que vuelve',1); $('#pp-f').focus(); return}
+  if(f<=base){toast('La próxima visita tiene que ser después de hoy',1); $('#pp-f').focus(); return}
+  var h=$('#pp-h').value, m=$('#pp-m').value.trim();
+  if(!pregSeguir())return;
+  $('#f-prox').value=f; $('#f-prox-hora').value=h; $('#f-prox-motivo').value=m;
+  PROX_OK=firmaPreg(); closeModal(); submitAtencion()}
+function proxControl(n){proxTexto('Control en '+n+(n===1?' mes':' meses'))}
+function proxTexto(t){
+  if(!pregSeguir())return;
+  $('#f-prox-hora').value=''; $('#f-prox-motivo').value=t;
+  PROX_OK=firmaPreg(); closeModal(); submitAtencion()}
+
 /* Cuando falta el dato de por dónde llegó. Explica para qué sirve en vez de
    solo retar: quien lo llena es quien recibe al paciente, no quien mira los
    números a fin de mes. */
@@ -9534,7 +9669,7 @@ function verFicha(id){
     (r.prox?'<h4 style="margin:16px 0 4px;font-size:13px;text-transform:uppercase;color:var(--gray);letter-spacing:.5px">Próximo contacto</h4>'+
       mrow('Fecha',fmtF(r.prox)+(r.proxHora?' · '+r.proxHora:''))+
       (r.proxMotivo?mrow('Motivo',esc(r.proxMotivo)):'')+
-      mrow('Estado',r.contactado?'<span class="pill ok">ya contactado</span>':'<span class="pill warn">pendiente</span>'):'')+
+      mrow('Estado',r.contactado?'<span class="pill ok">ya contactado</span>':'<span class="pill warn">pendiente</span>'):r.estado==='Atendido'&&(proxResuelta(r)||r.proxMotivo===PROX_SIN)?mrow('Próxima visita',esc(r.proxMotivo)):'')+
     (r.obs?'<h4 style="margin:16px 0 4px;font-size:13px;text-transform:uppercase;color:var(--gray);letter-spacing:.5px">Observaciones</h4><p style="font-size:14px;margin:0">'+esc(r.obs)+'</p>':'')+
     '<div class="row-btn">'+
       (r.celular?'<a class="btn sm" target="_blank" rel="noopener" href="'+waLink(r.celular,txtCita(r.prox?r:{paciente:r.paciente,prox:hoyISO(),saldo:r.saldo}))+'">WhatsApp</a>':'')+
@@ -14387,7 +14522,7 @@ function asisCitaDia(r){return function(){var d=$('#q-dia'); if(d)d.value=r.fech
    WhatsApp que abre el panel al guardar. */
 var ASIS_CONTROL=/endodon|conducto|extrac|exodon|cirug|implante|ortodon|bracket|periodon|curetaje|corona|protesis|carilla|injerto|cordal|tercer molar|blanque|botox|toxina|hialur|armoniz|relleno|capilar|mesoterap|peeling/;
 function asisTieneProxima(rec){
-  if(rec.prox)return true;
+  if(rec.prox||proxResuelta(rec))return true;
   var k=keyPac(rec.paciente), hoy=hoyISO();
   return DATA.some(function(r){return esCitaPendiente(r)&&keyPac(r.paciente)===k&&(r.fecha||'')>=hoy&&r.id!==rec.id})}
 function asisAlGuardar(rec){
@@ -21467,6 +21602,8 @@ try{
     x:'Si el paciente tiene saldo a favor, en «Deja hoy» va solo la plata nueva de hoy. Si anotás de más, te pregunto si es plata nueva; si no, pongo 0 y se descuenta solo. La barra ya dice lo que queda debiendo después del saldo a favor, y al corregir un cobro a menos el saldo a favor se usa solo.', ayuda:/saldo a favor \(anticipo\)/});
   ASIS_NOVEDADES.push({id:'prof-nombre', f:'2026-12-11', si:function(){return esAdmin()}, t:'👩‍⚕️ Una doctora, un solo nombre',
     x:'«Dra. BRENDA» o «dra brenda» se guardan como «Dra. Brenda», como está en Ajustes, así su producción y sus comisiones no se parten. Si se escribe parecido («Dra. Brendada»), te pregunto «¿Quisiste decir…?».'});
+  ASIS_NOVEDADES.push({id:'origen-prox', f:'2026-12-22', si:function(){return ROL!=='pauta'}, t:'📅 Dos preguntas al guardar una atención',
+    x:'Si marcás «Nuevo» y «Paciente antiguo» a la vez, o «Otro» sin detalle, te pregunto cómo nos conoció. Y si no pusiste la próxima cita, te pregunto cuándo vuelve: con fecha, un control en unos meses, terminó o todavía no sabe. Con un toque se guarda sola.'});
   ASIS_NOVEDADES.push({id:'pauta-fechas', f:'2026-12-11', si:function(){return ROL==='pauta'||esAdmin()}, t:'📣 Pauta: llegó, se atendió y entró a la caja',
     x:'La pauta ahora separa tres cosas: cuándo llegó el paciente (su primera visita), lo que se le atendió (facturado) y cuándo entró la plata (igual que Caja). Un pago de diciembre por una visita de noviembre cuenta en diciembre, y lo adelantado antes de la primera visita va a su primer mes.'});
 })();
