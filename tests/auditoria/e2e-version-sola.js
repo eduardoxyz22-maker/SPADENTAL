@@ -67,6 +67,19 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   await nunca('un servicio elegido sin guardar', async () => { await P.evaluate(() => { show('atencion'); SRV = [{ nom: 'Consulta', det: '', cant: 1, precio: 100 }]; renderSrv() }) });
   await limpio(); await pasa(400);
 
+  await nunca('una casilla tildada en una ventana, con el celular bloqueado', async () => { await P.evaluate(() => { openModal('<h3>Ficha ficticia</h3><label><input type="checkbox" id="zz-ant"> Diabetes</label>'); }); await P.click('#zz-ant');
+    await P.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }) }); });
+  await limpio(); await pasa(30);
+  OK('con la pantalla apagada y nada a medio hacer: se pone sola enseguida', await V() === pub, [await V(), pub]);
+  /* sin señal, o con cobros que solo están en esta página */
+  await nunca('la señal cortada', async () => { await P.evaluate(() => { const r = mdVerRevisar; mdVerRevisar = function () { mdVersionNueva('2031-01-01-a') }; Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }) }); });
+  await P.evaluate(() => { Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true }); PEND_MEM = [{ rec: { id: 'zz' } }] }); await pasa(400);
+  OK('NO se recarga si hay algo sin subir que el aparato no pudo guardar', await V() !== pub, await P.evaluate(() => MD_VER.motivo));
+  await P.evaluate(() => { PEND_MEM = null }); await pasa(400);
+  OK('resuelto eso, se actualiza', await V() === pub, [await V(), pub]);
+  await P.evaluate(() => { fetch('https://script.google.com/x', { method: 'POST', body: '{"action":"info"}' }).catch(() => {}); MD_VER.red = [Date.now()] }); await publicar(String.fromCharCode(pub.charCodeAt(0) + 1)); await pasa(700);
+  OK('un envío que nunca contesta no lo traba para siempre', await V() === pub, [await V(), pub]);
+
   /* subiendo algo */
   lento = 4000; await P.evaluate(() => { MD_VER.toque = 0; window.__sube = fetch('https://script.google.com/x', { method: 'POST', body: '{"action":"info"}' }).catch(() => {}) });
   const antes = await V(); await publicar(String.fromCharCode(pub.charCodeAt(0) + 1)); await pasa(6);
@@ -83,6 +96,17 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('si sigue llegando la versión vieja, no da vueltas: queda el cartel', cargas === 0 && /Hay una versión nueva/.test(await cartel()), [cargas, (await cartel()).slice(0, 40)]);
   abre = null; await P.evaluate(() => document.querySelector('.md-version-ya').click()); await P.waitForTimeout(1500);
   OK('«Actualizar ahora» sigue andando', await V() === pub, [await V(), pub]);
+
+  /* recepción: escribe doctora y paciente con el teclado, guarda, y después el panel no queda «ocupado» */
+  await P.evaluate(() => bloquear()); await P.fill('#gate-pass', 'vs-duena-1'); await P.click('#gate-btn'); await P.waitForTimeout(1800);
+  OK('después de actualizarse sola, sale la doctora y entra recepción', await P.evaluate(() => ROL + '|' + document.body.classList.contains('locked')) === 'admin|false', await P.evaluate(() => ROL + '|' + document.body.classList.contains('locked')));
+  await P.evaluate(() => { CFG.prof = ['Dra. Mirna']; try { closeModal() } catch (e) {} show('atencion'); clearForm() }); await P.waitForTimeout(400);
+  for (const [id, t] of [['#f-prof', 'Dra. Mirna'], ['#f-paciente', 'Recepcion Ficticia'], ['#f-cel', '70055555'], ['#f-obs', 'nota']]) { await P.focus(id); await P.fill(id, ''); await P.keyboard.type(t); }
+  await P.evaluate(() => { setRadio('canal', 'Facebook'); SRV = [{ nom: 'Consulta', det: '', cant: 1, precio: 100, lab: '', piezas: [] }]; renderSrv(); recalcTotal(); $('#f-acuenta').value = '100'; setRadio('metodo', 'Efectivo'); recalcSaldo(); document.querySelector('#btn-save').click() }); await P.waitForTimeout(700);
+  await P.waitForTimeout(1500);   // «¿… tiene que volver?» la da por contestada netguard.js
+  OK('recepción guardó la atención', s.handle({ action: 'list' }).registros.filter(x => x.paciente === 'Recepcion Ficticia').length === 1);
+  await publicar(String.fromCharCode(pub.charCodeAt(0) + 1)); await pasa(700);
+  OK('después de guardar (con «¡Guardado!» abierto), se actualiza solo', await V() === pub, [await V(), pub, await P.evaluate(() => MD_VER.motivo)]);
 
   /* copia vieja guardada en el celular al abrir */
   abre = 'a'; await P.evaluate(() => sessionStorage.removeItem('MD_VER_AUTO')); await abrir(); abre = null;

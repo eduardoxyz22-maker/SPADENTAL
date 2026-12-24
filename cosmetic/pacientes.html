@@ -3974,7 +3974,6 @@ function bloquear(){
 var INTENTAR_GATE=null;
 function initGate(){
   var r=rolGuardado();
-  if(r){ROL=r;desbloquear();return}
   var intentar=function(auto){
     var v=$('#gate-pass').value;
     var h=sha256(v);
@@ -4014,6 +4013,8 @@ function initGate(){
   ponerOjos($('#gate'));
   $('#gate-btn').onclick=function(){intentar(false)};
   $('#gate-pass').onkeydown=function(e){if(e.key==='Enter')intentar(false)};
+  /* ya venía con la sesión abierta (F5 o actualización). «Entrar» queda listo igual: si alguien toca «Salir», entra la siguiente */
+  if(r){ROL=r;desbloquear();return}
   /* apenas abre, se pide la config liviana: las claves de las doctoras
      tienen que estar disponibles cuanto antes */
   if(CONNECTED)pullCfg();
@@ -5886,7 +5887,7 @@ function getRadio(name){var el=$$('input[name="'+name+'"]').filter(function(i){r
 function setRadio(name,val){$$('input[name="'+name+'"]').forEach(function(i){i.checked=(i.value===val)})}
 
 function clearForm(keepFecha){
-  EDIT_ID=null; PROX_OK='';
+  EDIT_ID=null; PROX_OK=''; try{mdVerListo('#v-atencion')}catch(e){}
   if(!keepFecha)$('#f-fecha').value=hoyISO();
   var d=new Date(); $('#f-hora').value=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
   if(esDoctora())$('#f-prof').value=PROF_ACTUAL;
@@ -16447,7 +16448,7 @@ function mdSinTrabar(inp,nombreFn){
    texto a medio cargar, ni con algo subiendo. Si está a la vista avisa 15 segundos antes, y tocar el panel lo frena.
    Al publicar conviene subir PANEL_V (fecha-letra). Si alguien se olvida, igual se detecta por el contenido. */
 var PANEL_V='2026-12-24-a';
-var MD_VER={base:null,visto:false,nueva:'',toque:Date.now(),hasta:0,espera:0,red:0,sucios:[],quietoMs:60000,avisoMs:15000};
+var MD_VER={base:null,visto:false,nueva:'',toque:Date.now(),hasta:0,espera:0,red:[],ventana:null,sucios:[],quietoMs:60000,avisoMs:15000};
 function mdVerHash(t){var h=2166136261; for(var i=0;i<t.length;i++){h^=t.charCodeAt(i); h=Math.imul(h,16777619)} return (h>>>0).toString(36)+'.'+t.length}
 /* no-cache: si no cambió, el servidor contesta «igual» sin volver a mandar el panel entero */
 function mdVerFirma(){
@@ -16518,7 +16519,10 @@ function mdVerOcupado(){
     if(EDIT_ID||val('f-paciente')||val('q-paciente'))return 'carga';
     if(SRV.some(function(s){return s.nom||num(s.precio)>0})||PRE.some(function(s){return s.nom}))return 'carga';
     if(mdVerSucio())return 'carga';
-    if(MD_VER.red>0||refrescando)return 'enviando';
+    if(MD_VER.ventana&&MD_VER.ventana.isConnected&&$('#ov').classList.contains('on'))return 'carga';
+    if(PEND_MEM&&PEND_MEM.length)return 'enviando';        // sin lugar en el aparato: la cola vive solo en esta página
+    if(!navigator.onLine)return 'sin señal';
+    if(refrescando||MD_VER.red.some(function(t){return Date.now()-t<300000}))return 'enviando';
     var q=Date.now()-MD_VER.toque;
     if(Date.now()<MD_VER.espera)return 'espera';
     if(pend().length&&q<300000)return 'enviando';
@@ -16527,6 +16531,8 @@ function mdVerOcupado(){
   }catch(e){return 'error'}
   return ''}
 /* un texto escrito y sin guardar, en cualquier parte (los buscadores no cuentan) */
+/* se guardó o se limpió: lo escrito ahí ya no está a medio hacer */
+function mdVerListo(donde){MD_VER.sucios=MD_VER.sucios.filter(function(x){return !x.e.closest(donde)})}
 function mdVerSucio(){
   MD_VER.sucios=MD_VER.sucios.filter(function(x){
     var e=x.e; if(!e.isConnected||e.value===x.v||!String(e.value||'').trim())return false;
@@ -16553,13 +16559,15 @@ function mdVerTic(){
   document.addEventListener('input',function(e){
     var i=e.target; if(!e.isTrusted||!i||!/^(INPUT|TEXTAREA)$/.test(i.tagName||''))return;
     if(i.tagName==='INPUT'&&!/^(text|tel|number|email|password|)$/.test(i.type||''))return;
-    if(/^(l-q|pc-q|cj-q)$/.test(i.id)||/busc/i.test((i.placeholder||'')+(i.getAttribute('aria-label')||'')))return;
+    if(/^(l-q|pc-q|cj-q|f-prof|q-prof|p-anio|c-anio)$/.test(i.id)||/busc/i.test((i.placeholder||'')+(i.getAttribute('aria-label')||'')))return;
     if(!MD_VER.sucios.some(function(x){return x.e===i}))MD_VER.sucios.push({e:i,v:i._mdV0===undefined?'':i._mdV0})},true);
+  /* en una ventana cuenta también una casilla, una lista o una fecha cambiada */
+  document.addEventListener('change',function(e){if(e.isTrusted&&e.target&&e.target.closest&&e.target.closest('#modal'))MD_VER.ventana=$('#modal').firstChild},true);
   /* lo que está subiendo (una atención, una foto, un cierre) termina antes de recargar */
   var f=window.fetch; if(!f)return;
   window.fetch=function(u,o){
     var p=f.apply(this,arguments);
-    if(o&&/^post$/i.test(o.method||'')&&p&&p.then){MD_VER.red++; var fin=function(){MD_VER.red=Math.max(0,MD_VER.red-1)}; p.then(fin,fin)}
+    if(o&&/^post$/i.test(o.method||'')&&p&&p.then){var t=Date.now(), fin=function(){var k=MD_VER.red.indexOf(t); if(k>=0)MD_VER.red.splice(k,1)}; MD_VER.red.push(t); p.then(fin,fin)}
     return p}})();
 function mdVerSinGuardar(){
   try{
