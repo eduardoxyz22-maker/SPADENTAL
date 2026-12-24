@@ -16568,7 +16568,8 @@ function mdVerTic(){
   window.fetch=function(u,o){
     var p=f.apply(this,arguments);
     if(o&&/^post$/i.test(o.method||'')&&p&&p.then){var t=Date.now(), fin=function(){var k=MD_VER.red.indexOf(t); if(k>=0)MD_VER.red.splice(k,1)}; MD_VER.red.push(t); p.then(fin,fin)}
-    return p}})();
+    return p};
+  window.fetch._base=f})();
 function mdVerSinGuardar(){
   try{
     var on=function(id){var v=document.getElementById(id); return !!(v&&v.classList.contains('on'))};

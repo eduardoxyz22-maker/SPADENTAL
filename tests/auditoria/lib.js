@@ -16,7 +16,8 @@ const close = T => { if (T.modalOpen()) { const x = T.$('#modal .modal-x'); if (
 async function abrir(opts) {
   opts = opts || {};
   const T = load(FILE, Object.assign({ url: URL }, opts));
-  if (String(T.w.fetch).indexOf('server.handle') < 0) { console.error('fetch no es falso'); process.exit(9); }
+  /* el panel envuelve fetch para contar lo que está subiendo (_base = el de abajo): el de abajo tiene que ser el falso */
+  if (String(T.w.fetch._base || T.w.fetch).indexOf('server.handle') < 0) { console.error('fetch no es falso'); process.exit(9); }
   await T.tick(120);
   return T;
 }
