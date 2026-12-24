@@ -1480,11 +1480,13 @@ mark.md-mark{background:#F7E9A8;color:inherit;border-radius:4px;padding:0 1px}
 .md-version{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:160;width:min(640px,calc(100vw - 24px));background:var(--ink);color:#fff;border-radius:16px;
   padding:12px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 20px 40px -16px rgba(0,0,0,.5);animation:mdVersion .5s cubic-bezier(.2,.9,.3,1.15) both}
 @keyframes mdVersion{from{transform:translate(-50%,-140%)}to{transform:translateX(-50%)}}
+.md-version[hidden]{display:none}
 .md-version-i{width:40px;height:40px;border-radius:12px;background:var(--lime);color:var(--ink);display:flex;align-items:center;justify-content:center;font-size:20px;flex:0 0 40px}
 .md-version b{display:block;font-size:15px}.md-version small{display:block;font-size:12.5px;color:#C9CCBF}
 .md-version button{height:42px;border:0;border-radius:12px;font:inherit;font-weight:800;font-size:13.5px;padding:0 14px;cursor:pointer;white-space:nowrap}
 .md-version-luego{margin-left:auto;background:transparent;color:#D7DAD0}
 .md-version-ya{background:var(--lime);color:var(--ink)}
+@media(max-width:560px){.md-version{flex-wrap:wrap;gap:10px}.md-version>div{flex:1 1 0;min-width:0}.md-version button{flex:1 1 40%;margin:0;border-radius:11px}.md-version-luego{background:rgba(255,255,255,.12)}}
 @media(prefers-reduced-motion:reduce){
   body:not(.md-anim-siempre) .view.md-desde-der,body:not(.md-anim-siempre) .view.md-desde-izq,body:not(.md-anim-siempre) .md-sube,body:not(.md-anim-siempre) .md-tl-card.md-cambio>.rem::after,
   body:not(.md-anim-siempre) .md-ahora-l::after,body:not(.md-anim-siempre) .md-bl.md-toca,body:not(.md-anim-siempre) #asis .asis-yo svg,body:not(.md-anim-siempre) .md-cara.duerme path,
@@ -16439,44 +16441,126 @@ function mdSinTrabar(inp,nombreFn){
     clearTimeout(t);
     if(ahora-ult>300)fn(); else t=setTimeout(fn,220)}}
 
-/* ---------- 12 · aviso de versión nueva ---------- */
-var MD_VER={base:null,visto:false,t:0};
-/* La firma es el CONTENIDO del panel publicado, no las cabeceras: GitHub Pages
-   puede mandar un etag o una fecha distinta en cada pedido aunque el archivo sea
-   el mismo, y eso hacía saltar «Hay una versión nueva» a cada rato sin que se
-   hubiera publicado nada. Además, una diferencia tiene que repetirse en un
-   segundo control (90 s después) antes de avisar. */
+/* ---------- 12 · la versión nueva se pone sola ----------
+   (24/12/2026, dueño: «que se actualice automático, las doctoras no lo hacen»; la misma idea que el panel de Multiespumas.)
+   Cuando se publica una versión, el panel se recarga SOLO apenas nadie lo está usando: nunca con una atención, una cita o un
+   texto a medio cargar, ni con algo subiendo. Si está a la vista avisa 15 segundos antes, y tocar el panel lo frena.
+   Al publicar conviene subir PANEL_V (fecha-letra). Si alguien se olvida, igual se detecta por el contenido. */
+var PANEL_V='2026-12-24-a';
+var MD_VER={base:null,visto:false,nueva:'',toque:Date.now(),hasta:0,espera:0,red:0,sucios:[],quietoMs:60000,avisoMs:15000};
 function mdVerHash(t){var h=2166136261; for(var i=0;i<t.length;i++){h^=t.charCodeAt(i); h=Math.imul(h,16777619)} return (h>>>0).toString(36)+'.'+t.length}
+/* no-cache: si no cambió, el servidor contesta «igual» sin volver a mandar el panel entero */
 function mdVerFirma(){
-  return fetch(location.href.split('#')[0].split('?')[0],{cache:'no-store'}).then(function(r){
-    return r.ok?r.text():null}).then(function(t){return t&&t.length>1000?mdVerHash(t):null}).catch(function(){return null})}
+  return fetch(location.href.split('#')[0].split('?')[0],{cache:'no-cache'}).then(function(r){
+    return r.ok?r.text():null}).then(function(t){
+      if(!t||t.length<1000)return null;
+      var m=t.match(/var PANEL_V='(\d{4}-\d{2}-\d{2}-[a-z])'/); return {f:mdVerHash(t),v:m?m[1]:''}}).catch(function(){return null})}
+/* La versión escrita en el panel publicado manda. Sin versión más nueva, se compara el CONTENIDO (no las cabeceras: GitHub
+   puede cambiarlas sin que se haya publicado nada) y la diferencia tiene que repetirse 90 s después. */
 function mdVerRevisar(){
-  if(MD_VER.visto||MD_VER.revisando||!navigator.onLine||document.hidden)return;
+  if(MD_VER.nueva||MD_VER.revisando||!navigator.onLine)return;
   MD_VER.revisando=true;
-  mdVerFirma().then(function(f){
+  mdVerFirma().then(function(x){
     MD_VER.revisando=false;
-    if(!f)return;
-    if(MD_VER.base===null){MD_VER.base=f; return}
-    if(f===MD_VER.base){MD_VER.cand=null; return}
-    if(MD_VER.cand===f){mdVersionNueva(); return}
-    MD_VER.cand=f; clearTimeout(MD_VER.tc); MD_VER.tc=setTimeout(mdVerRevisar,MD_VER.confirmarMs||90000)})}
-function mdVersionNueva(){
-  if(MD_VER.visto||$('#md-version'))return;
-  MD_VER.visto=true;
-  var d=document.createElement('div'); d.id='md-version'; d.className='md-version'; d.setAttribute('role','status');
-  d.innerHTML='<span class="md-version-i" aria-hidden="true">✨</span><div><b>Hay una versión nueva del panel</b><small>Trae mejoras. Tarda unos segundos.</small></div>'+
-    '<button type="button" class="md-version-luego">Después</button><button type="button" class="md-version-ya">Actualizar ahora</button>';
-  document.body.appendChild(d);
-  d.querySelector('.md-version-luego').onclick=function(){d.parentNode.removeChild(d)};
-  d.querySelector('.md-version-ya').onclick=function(){
-    /* Solo avisa si de verdad hay algo sin guardar (una atención o una cita con el
-       paciente escrito, o una atención que se está editando). Antes usaba el mismo
-       control que el refresco automático y bloqueaba con solo haber escrito en el
-       buscador o tener una ventana abierta. Lo que ya se guardó y espera subir queda
-       en este aparato y se sube solo después de actualizar. Nunca bloquea: pregunta. */
-    var sinGuardar=mdVerSinGuardar();
-    if(sinGuardar&&!confirm('Tenés '+sinGuardar+' sin guardar. Si actualizás ahora, eso se pierde.\n\n¿Actualizar igual?'))return;
-    location.reload()}}
+    if(!x||(x.v&&x.v<PANEL_V))return;                          // una copia vieja del servidor no cuenta
+    if(x.v>PANEL_V){mdVersionNueva(x.v); return}
+    if(MD_VER.base===null){MD_VER.base=x.f; return}
+    if(x.f===MD_VER.base){MD_VER.cand=null; return}
+    if(MD_VER.cand===x.f){mdVersionNueva(x.f); return}
+    MD_VER.cand=x.f; clearTimeout(MD_VER.tc); MD_VER.tc=setTimeout(mdVerRevisar,MD_VER.confirmarMs||90000)})}
+function mdVersionNueva(k){
+  if(MD_VER.visto&&$('#md-version'))return;
+  MD_VER.visto=true; MD_VER.desde=MD_VER.desde||Date.now(); MD_VER.nueva=k||MD_VER.nueva||'nueva';
+  mdVerTic()}
+function mdVerPintar(){
+  var d=$('#md-version'), seg=MD_VER.hasta?Math.max(0,Math.ceil((MD_VER.hasta-Date.now())/1000)):0, r=MD_VER.motivo;
+  if(!d){
+    d=document.createElement('div'); d.id='md-version'; d.className='md-version'; d.setAttribute('role','status');
+    d.innerHTML='<span class="md-version-i" aria-hidden="true">✨</span><div><b></b><small></small></div>'+
+      '<button type="button" class="md-version-luego">Esperar</button><button type="button" class="md-version-ya">Actualizar ahora</button>';
+    document.body.appendChild(d);
+    d.querySelector('.md-version-luego').onclick=function(){MD_VER.espera=Date.now()+600000; MD_VER.hasta=0; MD_VER.motivo='espera'; d.hidden=true};
+    d.querySelector('.md-version-ya').onclick=function(){
+      /* a mano: solo pregunta si de verdad hay algo sin guardar. Lo guardado que espera subir queda en este aparato. */
+      var sinGuardar=mdVerSinGuardar();
+      if(sinGuardar&&!confirm('Tenés '+sinGuardar+' sin guardar. Si actualizás ahora, eso se pierde.\n\n¿Actualizar igual?'))return;
+      mdVerIr(true)}}
+  /* sin carteles mientras trabajan: solo la cuenta final, el freno, o si pasó una hora sin poder ponerse sola */
+  d.hidden=Date.now()<MD_VER.espera||!(seg||r==='freno'||Date.now()-MD_VER.desde>3600000);
+  var t=seg?'El panel se actualiza en '+seg+' s':'Hay una versión nueva del panel',
+      x=seg?'No se pierde nada. Si lo estás usando, tocá la pantalla y espera.'
+        :r==='freno'?'Tocá «Actualizar ahora». Tarda unos segundos.'
+        :r==='carga'?'Se pone sola apenas guardes lo que estás cargando.':'Se pone sola cuando dejes de usar el panel un minuto.';
+  var b=d.querySelector('b'), s=d.querySelector('small');
+  if(b.textContent!==t)b.textContent=t; if(s.textContent!==x)s.textContent=x}
+/* Freno: si ya se recargó por esta versión y sigue llegando la vieja, no da vueltas: queda el cartel para tocar. */
+function mdVerFreno(){
+  try{var j=JSON.parse(sessionStorage.getItem('MD_VER_AUTO')||'null');
+    return !!j&&j.k===MD_VER.nueva&&(j.n>=3||Date.now()-j.t<900000)}catch(e){return false}}
+function mdVerIr(aMano){
+  try{
+    if(!aMano){var j=JSON.parse(sessionStorage.getItem('MD_VER_AUTO')||'null');
+      sessionStorage.setItem('MD_VER_AUTO',JSON.stringify({k:MD_VER.nueva,t:Date.now(),n:j&&j.k===MD_VER.nueva?j.n+1:1}))}
+    var v=$$('.view').filter(function(s){return s.classList.contains('on')})[0];
+    sessionStorage.setItem('MD_VER_VISTA',v?v.id.slice(2):'')}catch(e){}
+  location.reload()}
+/* después de actualizar, vuelve a la misma pestaña */
+function mdVerVolver(){
+  var v=null; try{v=sessionStorage.getItem('MD_VER_VISTA'); sessionStorage.removeItem('MD_VER_VISTA')}catch(e){}
+  if(v===null||document.body.classList.contains('locked'))return;
+  if(v&&document.getElementById('v-'+v))try{show(v)}catch(e){}
+  toast('✨ Panel actualizado')}
+function mdVerAuto(){return !!window.MD_VER_PRUEBA||!navigator.webdriver}
+/* ¿Se puede recargar? '' = sí. Ante la duda, no. */
+function mdVerOcupado(){
+  try{
+    var val=function(id){var i=document.getElementById(id); return i?String(i.value||'').trim():''};
+    if(EDIT_ID||val('f-paciente')||val('q-paciente'))return 'carga';
+    if(SRV.some(function(s){return s.nom||num(s.precio)>0})||PRE.some(function(s){return s.nom}))return 'carga';
+    if(mdVerSucio())return 'carga';
+    if(MD_VER.red>0||refrescando)return 'enviando';
+    var q=Date.now()-MD_VER.toque;
+    if(Date.now()<MD_VER.espera)return 'espera';
+    if(pend().length&&q<300000)return 'enviando';
+    if(q<180000&&($('#ov').classList.contains('on')||document.body.classList.contains('md-ag-on')||document.querySelector('.md-hoja-ov.on')))return 'ventana';
+    if(!document.hidden&&q<MD_VER.quietoMs)return 'usando'
+  }catch(e){return 'error'}
+  return ''}
+/* un texto escrito y sin guardar, en cualquier parte (los buscadores no cuentan) */
+function mdVerSucio(){
+  MD_VER.sucios=MD_VER.sucios.filter(function(x){
+    var e=x.e; if(!e.isConnected||e.value===x.v||!String(e.value||'').trim())return false;
+    if(e.id==='gate-pass')return document.body.classList.contains('locked');
+    if(e.closest('#modal')&&!$('#ov').classList.contains('on'))return false;
+    return !(e.closest('#v-config')&&Date.now()-MD_VER.toque>900000)});   // Ajustes se guarda solo
+  return MD_VER.sucios.length>0}
+function mdVerTic(){
+  clearTimeout(MD_VER.tic);
+  if(!MD_VER.nueva)return;
+  var r=!mdVerAuto()||mdVerFreno()?'freno':mdVerOcupado(); MD_VER.motivo=r;
+  if(r)MD_VER.hasta=0;
+  else if(document.hidden||Date.now()-MD_VER.toque>300000){mdVerIr(); return}      // nadie mirando: directo
+  else if(!MD_VER.hasta)MD_VER.hasta=Date.now()+MD_VER.avisoMs;
+  else if(Date.now()>=MD_VER.hasta){mdVerIr(); return}
+  mdVerPintar();
+  MD_VER.tic=setTimeout(mdVerTic,MD_VER.hasta?1000:5000)}
+(function(){
+  var toco=function(e){
+    if(!e.isTrusted||(e.target&&e.target.closest&&e.target.closest('#md-version')))return;
+    MD_VER.toque=Date.now(); if(MD_VER.hasta){MD_VER.hasta=0; mdVerTic()}};
+  ['pointerdown','keydown','wheel','touchstart','input'].forEach(function(ev){document.addEventListener(ev,toco,{capture:true,passive:true})});
+  document.addEventListener('focusin',function(e){var i=e.target; if(i&&/^(INPUT|TEXTAREA)$/.test(i.tagName||''))i._mdV0=i.value},true);
+  document.addEventListener('input',function(e){
+    var i=e.target; if(!e.isTrusted||!i||!/^(INPUT|TEXTAREA)$/.test(i.tagName||''))return;
+    if(i.tagName==='INPUT'&&!/^(text|tel|number|email|password|)$/.test(i.type||''))return;
+    if(/^(l-q|pc-q|cj-q)$/.test(i.id)||/busc/i.test((i.placeholder||'')+(i.getAttribute('aria-label')||'')))return;
+    if(!MD_VER.sucios.some(function(x){return x.e===i}))MD_VER.sucios.push({e:i,v:i._mdV0===undefined?'':i._mdV0})},true);
+  /* lo que está subiendo (una atención, una foto, un cierre) termina antes de recargar */
+  var f=window.fetch; if(!f)return;
+  window.fetch=function(u,o){
+    var p=f.apply(this,arguments);
+    if(o&&/^post$/i.test(o.method||'')&&p&&p.then){MD_VER.red++; var fin=function(){MD_VER.red=Math.max(0,MD_VER.red-1)}; p.then(fin,fin)}
+    return p}})();
 function mdVerSinGuardar(){
   try{
     var on=function(id){var v=document.getElementById(id); return !!(v&&v.classList.contains('on'))};
@@ -17681,7 +17765,7 @@ function mdPautaVer(srv,canal){
     {id:'md-listas', f:'2026-10-21', t:'Listas largas más livianas',
      x:'Atenciones y Pacientes muestran de a 50 y traen las siguientes cuando bajás («Ver todas» las muestra de una). Al buscar, lo que coincide se pinta de amarillo.', ayuda:/de a 50/},
     {id:'md-version', f:'2026-10-21', t:'Aviso de versión nueva',
-     x:'Cuando haya mejoras nuevas del panel, arriba aparece «Hay una versión nueva». Tocá «Actualizar ahora» cuando no estés cargando nada.', ayuda:/versión nueva/},
+     x:'El panel se actualiza solo cuando nadie lo está usando. Nunca lo hace con algo a medio cargar, y lo que ya guardaste no se pierde.', ayuda:/versión nueva/},
     {id:'md-buscaserv', f:'2026-10-21', t:'Buscá el servicio escribiendo',
      x:'En Nueva atención (y en Agendar) escribí unas letras del servicio, por ejemplo «limp», y aparece en la lista con su precio. Enter o un toque y listo. Sin escribir, se ve la lista completa.', ayuda:/busco un servicio/},
     {id:'md-cobro2', f:'2026-10-21', t:'Cobro más claro',
@@ -17740,7 +17824,7 @@ function mdPautaVer(srv,canal){
     {q:'¿Por qué la lista muestra de a 50?', k:'lista larga 50 ver todas cargar mas bajar atenciones pacientes lento', v:'lista', f:'#l-body',
      p:['Con miles de filas la compu se pone lenta: por eso se muestran de a 50.','Al bajar se cargan solas las siguientes.','«Ver todas» las muestra todas de una vez (por ejemplo, para buscar con Ctrl+F).','Los totales de arriba siempre cuentan todo, no solo lo que se ve.']},
     {q:'Me apareció «Hay una versión nueva del panel», ¿qué hago?', k:'version nueva actualizar aviso arriba mejoras recargar', v:'midia', f:'#md-version',
-     p:['Significa que se publicaron mejoras del panel.','Si no estás cargando nada, tocá «Actualizar ahora»: tarda unos segundos y no se pierde ningún dato.','Si estás en medio de una atención, guardala primero.','«Después» lo deja para la próxima vez que abras el panel.']},
+     p:['Nada: el panel se actualiza solo cuando lo dejás quieto un minuto. Avisa unos segundos antes.','Si estás en medio de una atención o una cita, espera a que la guardes. No se pierde nada.','Si querés tenerla ya, tocá «Actualizar ahora». Si justo lo estás usando, tocá «Esperar».']},
     {q:'¿Cómo busco un servicio escribiendo?', k:'buscar servicio escribir letras lista precio elegir tratamiento rapido', v:'atencion', f:'#srv-list',
      p:['En Nueva atención, tocá el campo «Servicio».','Escribí unas letras (por ejemplo «blan» o «limp»): la lista se achica y lo que coincide se marca en amarillo.','Elegí con un toque, o con las flechas y Enter. El precio se pone solo y lo podés cambiar.','Sin escribir nada, se ve la lista completa por categoría.']},
     {q:'¿Cómo me pongo al día con los controles atrasados?', k:'controles atrasados vencidos ponerse al dia contacte limpieza 6 meses', v:'agenda', f:'#rem-list',
@@ -17981,8 +18065,9 @@ function mdAbre(base,self,args,luego){
     if(CONNECTED&&!document.body.classList.contains('locked')){MD_SINC.t0=ultimoPull; mdSinc('trae');
       setTimeout(function(){if(MD_SINC.estado==='trae'&&ultimoPull===MD_SINC.t0)mdSinc('sin')},25000)}
     if(/^https?:/.test(location.protocol)&&window.fetch){
-      setTimeout(mdVerRevisar,8000); setInterval(mdVerRevisar,10*60000);
-      document.addEventListener('visibilitychange',function(){if(!document.hidden)mdVerRevisar()})}
+      setTimeout(mdVerRevisar,4000); setInterval(mdVerRevisar,5*60000);
+      document.addEventListener('visibilitychange',function(){if(MD_VER.nueva)mdVerTic(); else mdVerRevisar()})}
+    setTimeout(mdVerVolver,300);
     /* si el panel abrió ya con sesión, lo que está a la vista se repinta con la cara nueva */
     if(!document.body.classList.contains('locked')){
       var v=asisVista(); if(v==='midia')renderMiDia(); else if(v)show(v)}
