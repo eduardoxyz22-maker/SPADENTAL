@@ -314,6 +314,14 @@ var BOT_REGLAS = [
 var BOT_RX_LIMP = /limpieza|profilaxis|detartraje/i;
 /* «6 meses» desde lo último que se hizo (redondeado; nunca menos de 1 mes) */
 function botHaceTxt(desde, hoy) { var n = Math.max(1, Math.round(botDias(desde, hoy) / 30.4)); return n === 1 ? '1 mes' : n + ' meses'; }
+/* lo que se contestó en el panel al guardar la visita (la misma regla que respVuelta, en pacientes.html):
+   «No contactar» = solo recordatorios de sus citas; «Terminó» = queda solo la invitación a la limpieza */
+function botVuelta(r) {
+  var m = String(r.proxMotivo || '').trim();
+  if (r.prox) return 'fecha';
+  if (/^Control en \d{1,2} mes(es)?$/.test(m)) return 'control';
+  return m === 'Terminó el tratamiento' ? 'fin' : m === 'No contactar' ? 'no' : m === 'Todavía sin fecha' ? 'sin' : '';
+}
 function botCandidatos(hoy, cb, datos) {
   hoy = hoy || botHoy(); cb = cb || botCfgLeer();
   var L = datos || doList({ rol: 'admin', prof: '' }), cfg = botPanelCfg(cb), regs = L.registros || [], clin = botClinica(cb);
@@ -331,12 +339,14 @@ function botCandidatos(hoy, cb, datos) {
   var pac = {};
   regs.forEach(function (r) {
     var k = fClavePac(r.paciente); if (!k) return;
-    var p = pac[k] = pac[k] || { nombre: String(r.paciente || '').trim(), tel: '', telF: '', prox: '', ult: {}, ultLimp: false, nac: '', hora: '', horaF: '' };
+    var p = pac[k] = pac[k] || { nombre: String(r.paciente || '').trim(), tel: '', telF: '', prox: '', ult: {}, ultLimp: false, nac: '', hora: '', horaF: '', vq: '', vf: '', vt: '' };
     if (r.celular && (r.fecha || '') >= p.telF) { p.tel = botTel(r.celular) || p.tel; p.telF = r.fecha || ''; }
     if (r.nac) p.nac = r.nac;
     if (r.estado === 'Agendada' && (r.fecha || '') >= hoy && (!p.prox || r.fecha < p.prox)) p.prox = r.fecha;
     if (r.prox && r.prox >= hoy && (!p.prox || r.prox < p.prox)) p.prox = r.prox;
     if (r.estado !== 'Atendido') return;
+    var vq = botVuelta(r), vt = (r.fecha || '') + ' ' + (r.hora || '');
+    if (vq && vt >= p.vt) { p.vq = vq; p.vt = vt; p.vf = r.fecha || ''; }
     /* la hora a la que suele venir: se le propone una parecida */
     if (r.hora && (r.fecha || '') >= p.horaF) { p.hora = r.hora; p.horaF = r.fecha || ''; }
     var txt = (r.servicios || []).map(function (s) { return (s && (s.nom || '')) + ' ' + (s && (s.det || '')); }).join(' ');
@@ -362,10 +372,11 @@ function botCandidatos(hoy, cb, datos) {
   });
   /* 2 · controles que tocan (de la ventana de días para acá; lo muy viejo de los cuadernos no se manda) */
   if (cb.tipos.control) Object.keys(pac).forEach(function (k) {
-    var p = pac[k]; if (p.prox) return;
+    var p = pac[k]; if (p.prox || p.vq === 'no') return;
     BOT_REGLAS.forEach(function (g) {
       if (!cb.reglas[g.id]) return;
       var desde = p.ult[g.id]; if (!desde) return;
+      if (p.vq === 'fin' && g.id !== 'limpieza' && desde <= p.vf) return;
       var dias = g.dias ? g.dias(cfg) : Math.round(g.meses(cfg, cb) * 30.4), toca = botSumaDias(desde, dias), atraso = botDias(toca, hoy);
       if (atraso < 0 || atraso > cb.ventanaDias) return;
       var c = { tipo: 'control', clave: 'control|' + k + '|' + g.id + '|' + desde, paciente: p.nombre, pk: k, tel: p.tel, regla: g.id, horaPref: p.hora, desde: desde,
@@ -382,7 +393,7 @@ function botCandidatos(hoy, cb, datos) {
   /* 3 · cumpleaños de hoy; el lunes, también los del domingo (el saludo no dice «hoy») */
   var diasCumple = [hoy]; for (var dc = botSumaDias(hoy, -1), ic = 0; ic < 6 && !botEnvia(dc); ic++, dc = botSumaDias(dc, -1)) diasCumple.push(dc);
   if (cb.tipos.cumple) Object.keys(pac).forEach(function (k) {
-    var p = pac[k]; if (!p.nac || !/^\d{4}-\d{2}-\d{2}$/.test(p.nac)) return;
+    var p = pac[k]; if (p.vq === 'no' || !p.nac || !/^\d{4}-\d{2}-\d{2}$/.test(p.nac)) return;
     diasCumple.forEach(function (dia) {
       var md = p.nac.slice(5), y = +dia.slice(0, 4);
       /* al del 29 de febrero se lo saluda el 28 en los años que no son bisiestos (como el panel) */

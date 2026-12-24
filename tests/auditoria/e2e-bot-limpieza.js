@@ -118,5 +118,17 @@ OK('7 al otro día no se le vuelve a mandar la invitación a nadie', enviados.fi
 
 OK('ninguna plantilla, lista o botón salió mal armado (variables, largos)', malos.length === 0, malos);
 OK('sin salir a la red: todo fue al WhatsApp simulado', enviados.every(e => /graph\.facebook\.com/.test(e.url)), [...new Set(enviados.map(e => e.url.split('/').slice(0, 3).join('/')))]);
+/* «Terminó» y «No contactar» (24/12/2026): lo que se contesta en el panel también manda en el bot */
+{ const base = '2026-06-18', hoyB = '2026-12-18', reg = (id, n, tel, serv, fecha, mot, mas) => Object.assign({ id, paciente: n, celular: tel, fecha, hora: '10:00', estado: 'Atendido', servicios: srv(serv), proxMotivo: mot, prox: '' }, mas || {});
+  const cb2 = s.ctx.botCfgLeer(); cb2.reglas = { limpieza: true, blanqueamiento: true, orto: true }; cb2.blanqMeses = 6;
+  const regs = [], pacs = []; [['Nada', ''], ['Fin', 'Terminó el tratamiento'], ['No', 'No contactar'], ['Sin', 'Todavía sin fecha']].forEach(([n, m], i) => {
+    regs.push(reg('q' + i + 'l', n + ' Limp', '7030000' + i, 'Limpieza dental', base, m), reg('q' + i + 'b', n + ' Blanq', '7030010' + i, 'Blanqueamiento', base, m), reg('q' + i + 'o', n + ' Orto', '7030020' + i, 'Control de ortodoncia', '2026-11-18', m));
+    pacs.push({ nombre: n + ' Limp', nac: '1990-01-01' }); regs.push(reg('q' + i + 'c', n + ' Cumple', '7030030' + i, 'Consulta', '2026-12-01', m)); pacs.push({ nombre: n + ' Cumple', nac: '1990-12-18' }); });
+  regs.push(reg('qa', 'No Agendado', '70300900', 'Limpieza dental', base, 'No contactar'), { id: 'qb', paciente: 'No Agendado', celular: '70300900', fecha: '2026-12-19', hora: '10:00', estado: 'Agendada', servicios: [], proxMotivo: '', prox: '' });
+  const c = JSON.parse(JSON.stringify(s.ctx.botCandidatos(hoyB, cb2, { registros: regs, pacientes: pacs }))).map(x => x.paciente + ':' + x.tipo).sort();
+  const de = n => c.filter(x => x.indexOf(n + ' ') === 0).join(', ');
+  OK('bot · sin respuesta, todo como siempre', de('Nada') === 'Nada Blanq:control, Nada Cumple:cumple, Nada Limp:control, Nada Orto:control' && de('Sin').replace(/Sin/g, 'Nada') === de('Nada'), [de('Nada'), de('Sin')]);
+  OK('bot · «Terminó»: solo la limpieza y el cumpleaños', de('Fin') === 'Fin Cumple:cumple, Fin Limp:control', de('Fin'));
+  OK('bot · «No contactar»: nada, salvo el recordatorio de su cita', de('No') === 'No Agendado:cita', de('No')); }
 console.log(fallas ? 'FALLAS ' + fallas : 'TODO OK');
 process.exit(fallas ? 1 : 0);

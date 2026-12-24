@@ -12,7 +12,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
 (async () => {
   console.log('PANEL', SPA ? 'Spa' : 'Cosmetic');
   const server = gsServer(GS); server.shimClaves = false;
-  const v = server.ctx.leerVerif(); v.admin = server.ctx.shaHex('pn-duena-1'); server.ctx.guardarVerif(v);
+  const v = server.ctx.leerVerif(); v.admin = server.ctx.shaHex('pn-duena-1'); v.prof = { 'Dra. Mirna': server.ctx.shaHex('pn-doc-1') }; server.ctx.guardarVerif(v);
   /* datos para probar las preguntas que ya existían DESPUÉS de las nuevas */
   server.handle({ action: 'pac', registro: { nombre: 'Iris Ficticia', med: {}, planes: [{ id: 'pq-plan', nombre: 'Plan ficticio', fecha: '2026-12-01', estado: 'activo', prof: '', deClinica: true, total: 200, cuotas: [], notas: '',
     sesiones: [{ n: 1, desc: 'Etapa uno', precio: 100 }, { n: 2, desc: 'Etapa dos', precio: 100 }] }] } });
@@ -47,7 +47,9 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   /* 1 · Nuevo + Paciente antiguo */
   await llenar({ pac: 'Ana Ficticia', canal: 'Paciente antiguo' }); await guardar();
   OK('Nuevo + Paciente antiguo: pregunta y no guarda', await ve('#preg-origen') && !hoja('Ana Ficticia').length); await foto('1-origen');
+  OK('ningún botón de la ventana dice «Cerrar»: dice «Volver sin guardar»', await P.evaluate(() => ![...document.querySelectorAll('#modal button')].some(b => /cerrar/i.test(b.textContent + b.title)) && /Volver sin guardar/.test($('#modal').textContent)));
   await P.click('#modal .modal-x'); await P.waitForTimeout(500);
+  OK('al salir avisa que NO se guardó', /NO se guardó/.test(await P.textContent('#toast')));
   OK('cerrar la ventana no guarda ni borra lo escrito', !hoja('Ana Ficticia').length && await P.inputValue('#f-paciente') === 'Ana Ficticia');
   await guardar(); await toca('Facebook');
   OK('elige Facebook y pasa a «¿Cuándo vuelve?»', await ve('#preg-prox') && !hoja('Ana Ficticia').length); await foto('2-prox');
@@ -146,6 +148,33 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('el filtro por doctora lo muestra solo en la suya', rem.suya === 1 && rem.ajena === 0, [rem.suya, rem.ajena]);
   OK('si después faltó a una cita, el control sigue pendiente', rem.falto === 1);
 
+  /* Terminó / No contactar: qué deja de aparecer. Mismos servicios y fechas, solo cambia la respuesta */
+  const list = await P.evaluate(() => { const antes = DATA.slice(), pac0 = PAC, o = {};
+    const mk = (nom, srv, fecha, mot, mas) => DATA.push(normalize(Object.assign({ id: 'vv-' + DATA.length, paciente: nom, celular: '70018181', fecha, hora: '10:00', estado: 'Atendido', profesional: 'Dra. Mirna', tipo: 'Nuevo', canal: 'Facebook', servicios: [{ nom: srv, cant: 1, precio: 100 }], total: 100, acuenta: 100, saldo: 0, prox: '', proxMotivo: mot }, mas || {})));
+    ['', PROX_FIN, PROX_NO, PROX_SIN].forEach((m, i) => { const n = ['Nada', 'Fin', 'No', 'Sin'][i] + ' Lista';
+      mk(n + ' Limp', 'Limpieza dental', '2026-06-10', m); mk(n + ' Orto', 'Control de ortodoncia', '2026-11-10', m); mk(n + ' Cons', 'Consulta', '2026-03-10', m, m === PROX_NO ? { presu: [{ nom: 'Corona', monto: 500 }] } : { presu: [{ nom: 'Corona', monto: 500 }] });
+      PAC[keyPac(n + ' Cons')] = pacNormalize ? pacNormalize({ nombre: n + ' Cons', nac: '1990-12-23' }) : { nombre: n + ' Cons', nac: '1990-12-23' }; });
+    mk('Fin Lista Volvio', 'Control de ortodoncia', '2026-10-01', PROX_FIN); mk('Fin Lista Volvio', 'Control de ortodoncia', '2026-11-12', '');
+    mk('No Lista Volvio', 'Limpieza dental', '2026-05-01', PROX_NO); mk('No Lista Volvio', 'Limpieza dental', '2026-06-10', '');
+    mk('No Lista Cambio', 'Limpieza dental', '2026-05-01', PROX_NO); mk('No Lista Cambio', 'Limpieza dental', '2026-06-10', PROX_SIN);
+    const f = a => a.map(x => x.paciente).filter(x => /Lista/.test(x)).sort().join(', ');
+    o.ctl = f(controles()); o.dor = f(dormidos()); o.cum = f(cumples()); setRadio('remf', 'presu'); renderRem(); o.presu = ['Nada', 'Fin', 'No', 'Sin'].filter(n => new RegExp(n + ' Lista Cons').test($('#rem-list').textContent)).join(',');
+    DATA = antes; ['Nada', 'Fin', 'No', 'Sin'].forEach(n => delete PAC[keyPac(n + ' Lista Cons')]); renderRem(); return o });
+  OK('Controles: «Terminó» deja solo la limpieza; «No contactar», nada', list.ctl === 'Fin Lista Limp, Fin Lista Volvio, Nada Lista Limp, Nada Lista Orto, No Lista Cambio, Sin Lista Limp, Sin Lista Orto', list.ctl);
+  OK('Sin volver: ni «Terminó» ni «No contactar»', !/Fin Lista (Limp|Cons)|No Lista (Limp|Cons|Volvio)/.test(list.dor) && /Nada Lista Cons/.test(list.dor) && /Sin Lista Cons/.test(list.dor), list.dor);
+  OK('Cumpleaños y recomendados: a «No contactar» no', list.cum === 'Fin Lista Cons, Nada Lista Cons, Sin Lista Cons' && list.presu === 'Nada,Fin,Sin', [list.cum, list.presu]);
+
+  /* No contactar de punta a punta, y deshacerlo */
+  await llenar({ pac: 'Nadia Ficticia', cel: '70019191' }); await guardar(); await toca('No contactar'); r = at1('Nadia Ficticia');
+  OK('«No contactar» guarda y queda anotado', r.length === 1 && r[0].proxMotivo === 'No contactar' && !r[0].prox);
+  await P.evaluate(() => { closeModal(); verPaciente('Nadia Ficticia') }); await P.waitForTimeout(400);
+  OK('su ficha lo dice', /No contactar/.test(await P.textContent('#pac-nocontactar'))); await foto('5-ficha');
+  await P.click('#pac-nocontactar button'); await P.waitForTimeout(1200);
+  OK('«Volver a contactar» lo deshace', at1('Nadia Ficticia')[0].proxMotivo === 'Todavía sin fecha' && !await ve('#pac-nocontactar'));
+  await llenar({ pac: 'Olga Ficticia', cel: '70020202' }); await guardar(); await toca('No contactar');
+  await P.evaluate(() => { closeModal(); loadForm(DATA.filter(r => r.paciente === 'Olga Ficticia')[0]); $('#f-prox').value = '2026-12-28' }); await guardar(); await P.waitForTimeout(900);
+  OK('si después le ponen fecha, la cita no lleva «No contactar» de motivo', hoja('Olga Ficticia').length === 2 && hoja('Olga Ficticia').every(x => !x.proxMotivo), hoja('Olga Ficticia').map(x => x.proxMotivo));
+
   /* 5 · celular */
   await P.setViewportSize({ width: 375, height: 740 });
   await llenar({ pac: 'Hilda Ficticia', cel: '70014141', canal: 'Paciente antiguo' }); await guardar();
@@ -153,6 +182,25 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('en el celular entra a lo ancho (origen)', await ancho()); await P.evaluate(() => { const t = $('#toast'); if (t) t.classList.remove('on') }); await P.waitForTimeout(500); await foto('3-origen-cel');
   await toca('Instagram'); OK('en el celular entra a lo ancho (próxima)', await ancho()); await foto('4-prox-cel');
   await toca('Terminó');
+  /* 6 · la doctora, desde su celular y con Sonri: un toque y cerró al paciente, sin que le vuelvan a preguntar */
+  const D = await (await b.newContext({ viewport: { width: 375, height: 740 }, locale: 'es-BO' })).newPage();
+  D.on('pageerror', e => errs.push('doctora: ' + e.message)); D.on('dialog', d => d.accept());
+  await D.addInitScript(() => { window.ASIS_PRUEBA = true });
+  await D.route('**/*', async r => { const u = r.request().url(); if (/^(file|data|blob):/.test(u)) return r.continue();
+    if (/script\.google(usercontent)?\.com/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(server.handle(JSON.parse(r.request().postData() || '{}'))) });
+    if (!/fonts\.g/.test(u)) red.push(u); return r.abort(); });
+  await D.clock.install({ time: new Date('2026-12-22T14:00:00Z') });
+  await D.goto('file://' + FILE); await D.waitForTimeout(700); await D.fill('#gate-pass', 'pn-doc-1'); await D.click('#gate-btn'); await D.waitForTimeout(2000);
+  for (const op of ['Terminó', 'Todavía no sabe', 'No contactar']) {
+    const pac = 'Doctora ' + op.split(' ')[0] + ' Ficticia';
+    await D.evaluate(n => { closeModal(); show('atencion'); clearForm(); $('#f-paciente').value = n; $('#f-cel').value = '70021212'; setRadio('canal', 'Facebook');
+      SRV = [{ nom: 'Blanqueamiento láser', det: '', cant: 1, precio: 100, lab: '', piezas: [] }]; renderSrv(); recalcTotal(); $('#f-acuenta').value = '100'; setRadio('metodo', 'Efectivo'); recalcSaldo() }, pac);
+    await D.evaluate(() => document.querySelector('#btn-save').click()); await D.waitForTimeout(600);
+    const sinBajar = await D.evaluate(t => { const e = [...document.querySelectorAll('#modal .preg button')].filter(e => e.textContent.includes(t))[0].getBoundingClientRect(); return e.bottom < innerHeight }, op);
+    await D.locator('#modal .preg button', { hasText: op }).first().click(); await D.waitForTimeout(1300); await D.evaluate(() => closeModal()); await D.waitForTimeout(1500);
+    const g = await D.evaluate(() => (($('#asis-globo') || {}).textContent || '') + ASIS.alGuardar.map(a => a.t).join('|'));
+    OK('doctora · «' + op + '»: guarda una vez y Sonri no vuelve a preguntar', at1(pac).length === 1 && !/Agendamos/.test(g) && (op === 'No contactar' || sinBajar), [at1(pac).length, sinBajar, g.slice(0, 80)]);
+  }
   OK('sin errores de página', errs.length === 0, errs.slice(0, 3));
   OK('ninguna salida a la red real', red.length === 0, red.slice(0, 3));
   await b.close(); console.log(fallas ? 'FALLAS ' + fallas : 'TODO OK');
