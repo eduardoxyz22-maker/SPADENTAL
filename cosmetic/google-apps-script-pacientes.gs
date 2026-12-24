@@ -2667,7 +2667,8 @@ function botCandidatos(hoy, cb, datos) {
     if (r.prox && r.prox >= hoy && (!p.prox || r.prox < p.prox)) p.prox = r.prox;
     if (r.estado !== 'Atendido') return;
     var vq = botVuelta(r), vt = (r.fecha || '') + ' ' + (r.hora || '');
-    if (vq && vt >= p.vt) { p.vq = vq; p.vt = vt; p.vf = r.fecha || ''; }
+    /* «No contactar» queda hasta que lo deshacen en la ficha: otra respuesta no lo borra */
+    if (vq && (vq === 'no' ? p.vq !== 'no' || vt >= p.vt : p.vq !== 'no' && vt >= p.vt)) { p.vq = vq; p.vt = vt; p.vf = r.fecha || ''; }
     /* la hora a la que suele venir: se le propone una parecida */
     if (r.hora && (r.fecha || '') >= p.horaF) { p.hora = r.hora; p.horaF = r.fecha || ''; }
     var txt = (r.servicios || []).map(function (s) { return (s && (s.nom || '')) + ' ' + (s && (s.det || '')); }).join(' ');

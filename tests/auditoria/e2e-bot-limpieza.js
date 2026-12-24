@@ -125,10 +125,16 @@ OK('sin salir a la red: todo fue al WhatsApp simulado', enviados.every(e => /gra
     regs.push(reg('q' + i + 'l', n + ' Limp', '7030000' + i, 'Limpieza dental', base, m), reg('q' + i + 'b', n + ' Blanq', '7030010' + i, 'Blanqueamiento', base, m), reg('q' + i + 'o', n + ' Orto', '7030020' + i, 'Control de ortodoncia', '2026-11-18', m));
     pacs.push({ nombre: n + ' Limp', nac: '1990-01-01' }); regs.push(reg('q' + i + 'c', n + ' Cumple', '7030030' + i, 'Consulta', '2026-12-01', m)); pacs.push({ nombre: n + ' Cumple', nac: '1990-12-18' }); });
   regs.push(reg('qa', 'No Agendado', '70300900', 'Limpieza dental', base, 'No contactar'), { id: 'qb', paciente: 'No Agendado', celular: '70300900', fecha: '2026-12-19', hora: '10:00', estado: 'Agendada', servicios: [], proxMotivo: '', prox: '' });
+  regs.push(reg('qc', 'No Despues', '70300901', 'Limpieza dental', '2026-05-01', 'No contactar'), reg('qd', 'No Despues', '70300901', 'Limpieza dental', base, 'Terminó el tratamiento')); pacs.push({ nombre: 'No Despues', nac: '1990-12-18' });
   const c = JSON.parse(JSON.stringify(s.ctx.botCandidatos(hoyB, cb2, { registros: regs, pacientes: pacs }))).map(x => x.paciente + ':' + x.tipo).sort();
   const de = n => c.filter(x => x.indexOf(n + ' ') === 0).join(', ');
   OK('bot · sin respuesta, todo como siempre', de('Nada') === 'Nada Blanq:control, Nada Cumple:cumple, Nada Limp:control, Nada Orto:control' && de('Sin').replace(/Sin/g, 'Nada') === de('Nada'), [de('Nada'), de('Sin')]);
   OK('bot · «Terminó»: solo la limpieza y el cumpleaños', de('Fin') === 'Fin Cumple:cumple, Fin Limp:control', de('Fin'));
-  OK('bot · «No contactar»: nada, salvo el recordatorio de su cita', de('No') === 'No Agendado:cita', de('No')); }
+  OK('bot · «No contactar»: nada, salvo el recordatorio de su cita (aunque después pongan «Terminó»)', de('No') === 'No Agendado:cita', de('No'));
+  /* por el camino de verdad: guardado en la hoja y leído de la hoja */
+  const f6 = s.ctx.botSumaDias(s.ctx.botHoy(), -184);
+  [['Hoja Nada', '', '70300911'], ['Hoja No', 'No contactar', '70300912'], ['Hoja Fin', 'Terminó el tratamiento', '70300913']].forEach(([n, m, t], i) => { sv({ id: 'hj' + i, fecha: f6, paciente: n, celular: t, estado: 'Atendido', servicios: srv('Limpieza dental'), proxMotivo: m }); sv({ id: 'hk' + i, fecha: f6, hora: '09:00', paciente: n, celular: t, estado: 'Atendido', servicios: srv('Blanqueamiento'), proxMotivo: m }); });
+  const real = JSON.parse(JSON.stringify(s.ctx.botCandidatos(s.ctx.botHoy(), cb2))).map(x => x.paciente + ':' + x.regla).filter(x => /^Hoja/.test(x)).sort().join(', ');
+  OK('bot · leído de la hoja: «No contactar» no sale', /Hoja Nada/.test(real) && /Hoja Fin:limpieza/.test(real) && !/Hoja No/.test(real), real); }
 console.log(fallas ? 'FALLAS ' + fallas : 'TODO OK');
 process.exit(fallas ? 1 : 0);

@@ -9530,22 +9530,24 @@ function respVuelta(r){
   if(r.prox)return 'fecha';
   if(proxMesesDe(r))return 'control';
   return r.proxMotivo===PROX_FIN?'fin':r.proxMotivo===PROX_NO?'no':r.proxMotivo===PROX_SIN?'sin':''}
-/* por paciente: la última respuesta (q), en qué visita (id, f, t) y su última visita (ult).
+/* por paciente: la última respuesta (q), en qué visita (f, t) y su última visita (ult).
+   «No contactar» no se borra con la respuesta de otra visita: queda hasta «Volver a contactar» en su ficha.
    La misma regla está en el bot (botVuelta, en chatbot/bot-panel.gs) */
 function vueltas(){
   var by={};
   DATA.forEach(function(r){
     if(r.estado!=='Atendido')return;
     var k=keyPac(r.paciente); if(!k)return;
-    var p=by[k]=by[k]||{q:'',id:'',f:'',t:'',ult:''}, t=(r.fecha||'')+' '+(r.hora||''), q=respVuelta(r);
+    var p=by[k]=by[k]||{q:'',f:'',t:'',ult:''}, t=(r.fecha||'')+' '+(r.hora||''), q=respVuelta(r);
     if(t>p.ult)p.ult=t;
-    if(q&&t>=p.t){p.q=q; p.id=r.id; p.f=r.fecha||''; p.t=t}});
+    if(q&&(q==='no'?p.q!=='no'||t>=p.t:p.q!=='no'&&t>=p.t)){p.q=q; p.f=r.fecha||''; p.t=t}});
   return by}
 function noContactar(v,nombre){var p=v[keyPac(nombre)]; return !!p&&p.q==='no'}
-function volverAContactar(id){
-  var r=DATA.filter(function(x){return x.id===id})[0]; if(!r)return;
-  if(!esMia(r)){noEsTuya();return}
-  r.proxMotivo=PROX_SIN; persist(r); refreshAll(); toast('Listo: vuelve a aparecer en Recordatorios'); verPaciente(r.paciente)}
+function volverAContactar(nombre){
+  var k=keyPac(nombre), rs=DATA.filter(function(r){return keyPac(r.paciente)===k&&respVuelta(r)==='no'}); if(!rs.length)return;
+  if(!rs.every(esMia)){toast('Lo marcó otra doctora: pedile a recepción que lo cambie',1);return}
+  rs.forEach(function(r){r.proxMotivo=PROX_SIN; persist(r)});
+  refreshAll(); toast('Listo: vuelve a aparecer en Recordatorios'); verPaciente(rs[0].paciente)}
 /* salir de la ventana NO guarda: se dice con todas las letras (con «Cerrar» parecía que se cerraba el paciente) */
 function pregSalir(){PREG_ABIERTA=''; closeModal(); toast('⚠️ La atención todavía NO se guardó. Tocá «Guardar» y elegí una opción.',1)}
 function pregPie(){
@@ -9627,6 +9629,7 @@ function proxAntesDeGuardar(){
   PREG_ABIERTA=firmaPreg();
   openModal('<div class="preg" id="preg-prox"><h3>¿'+esc(nom.split(/\s+/)[0])+' tiene que volver?</h3>'+
     '<p class="hint">Tocá una opción y la atención se guarda sola.</p>'+
+    (noContactar(vueltas(),nom)?'<div class="avisomed nota">🔕 Está en <b>No contactar</b> y sigue así. Se cambia en su ficha.</div>':'')+
     '<div class="preg-op">'+
       '<button type="button" class="btn" onclick="proxTexto(PROX_FIN)">✅ Terminó<small>no necesita volver</small></button>'+
       '<button type="button" class="btn sec" onclick="proxTexto(PROX_SIN)">🤔 Todavía no sabe<small>queda sin fecha</small></button></div>'+
@@ -10218,7 +10221,7 @@ function verPaciente(nombre){
     (m.consent?'<p class="mini">✍️ Consentimiento firmado</p>':'')+
     hMed+
     (function(){var v=vueltas()[k]; return v&&v.q==='no'?'<div class="avisomed nota" id="pac-nocontactar">🔕 <b>No contactar</b>: sin controles, invitaciones ni saludos (desde el '+fmtF(v.f)+'). '+
-      '<button type="button" class="btn sec sm" onclick="volverAContactar(\''+jss(v.id)+'\')">Volver a contactar</button></div>':''})()+
+      '<button type="button" class="btn sec sm" onclick="volverAContactar(\''+nj+'\')">Volver a contactar</button></div>':''})()+
     '<div class="kpis" style="margin:12px 0">'+
       '<div class="kpi"><div class="k">Visitas</div><div class="v">'+rs.length+'</div></div>'+
       (esAdmin()?'<div class="kpi"><div class="k">Facturado</div><div class="v" style="font-size:19px">'+bs(tot)+'</div></div>':'')+
@@ -14113,8 +14116,8 @@ function bind(){
     if(esDoctora()){abrirResumenDia($('#m-dia').value||hoyISO(),PROF_ACTUAL);return}
     if(!esAdmin()){toast('El resumen con montos es con tu clave de doctora o la de la dueña',1);return}
     abrirResumenDia($('#m-dia').value||hoyISO(),$('#m-prof').value||'')};
-  $('#ov').onclick=function(e){if(e.target===$('#ov'))closeModal()};
-  document.addEventListener('keydown',function(e){if(e.key==='Escape')closeModal()});
+  $('#ov').onclick=function(e){if(e.target===$('#ov')){if($('#modal .preg'))pregSalir(); else closeModal()}};   // tocar afuera de las preguntas tampoco guarda: se avisa
+  document.addEventListener('keydown',function(e){if(e.key==='Escape'){if($('#ov').classList.contains('on')&&$('#modal .preg'))pregSalir(); else closeModal()}});
 
   $('#f-fecha').onchange=refreshNro;
   $('#f-paciente').onchange=function(){autoPaciente(); refrescarFichaForm('')};

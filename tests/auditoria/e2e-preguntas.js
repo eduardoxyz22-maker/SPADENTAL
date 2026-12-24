@@ -29,7 +29,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   await P.goto('file://' + FILE); await P.waitForTimeout(800);
   await P.fill('#gate-pass', 'pn-duena-1'); await P.click('#gate-btn'); await P.waitForTimeout(2000);
   await P.evaluate(() => { CFG.prof = ['Dra. Mirna', 'Dra. Brenda']; });
-  const foto = async n => { if (process.env.FOTOS) { await P.waitForTimeout(400); await P.locator('#modal').screenshot({ path: path.join(process.env.FOTOS, n + '-' + (SPA ? 'spa' : 'cos') + '.png') }); } };
+  const foto = async n => { if (process.env.FOTOS) { await P.evaluate(() => { const t = $('#toast'); if (t) t.classList.remove('on') }); await P.waitForTimeout(400); await P.locator('#modal').screenshot({ path: path.join(process.env.FOTOS, n + '-' + (SPA ? 'spa' : 'cos') + '.png') }); } };
   const hoja = pac => server.handle({ action: 'list' }).registros.filter(x => x.paciente === pac);
   const at1 = pac => hoja(pac).filter(x => x.estado === 'Atendido');
   const llenar = async (o) => {
@@ -50,6 +50,10 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('ningún botón de la ventana dice «Cerrar»: dice «Volver sin guardar»', await P.evaluate(() => ![...document.querySelectorAll('#modal button')].some(b => /cerrar/i.test(b.textContent + b.title)) && /Volver sin guardar/.test($('#modal').textContent)));
   await P.click('#modal .modal-x'); await P.waitForTimeout(500);
   OK('al salir avisa que NO se guardó', /NO se guardó/.test(await P.textContent('#toast')));
+  await P.evaluate(() => { $('#toast').textContent = '' }); await guardar(); await P.mouse.click(8, 450); await P.waitForTimeout(500);
+  OK('tocar afuera de la ventana también avisa que NO se guardó', !await ve('.preg') && /NO se guardó/.test(await P.textContent('#toast')) && !hoja('Ana Ficticia').length);
+  await P.evaluate(() => { $('#toast').textContent = '' }); await guardar(); await P.keyboard.press('Escape'); await P.waitForTimeout(500);
+  OK('con Escape también avisa', !await ve('.preg') && /NO se guardó/.test(await P.textContent('#toast')) && !hoja('Ana Ficticia').length);
   OK('cerrar la ventana no guarda ni borra lo escrito', !hoja('Ana Ficticia').length && await P.inputValue('#f-paciente') === 'Ana Ficticia');
   await guardar(); await toca('Facebook');
   OK('elige Facebook y pasa a «¿Cuándo vuelve?»', await ve('#preg-prox') && !hoja('Ana Ficticia').length); await foto('2-prox');
@@ -160,8 +164,8 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
     const f = a => a.map(x => x.paciente).filter(x => /Lista/.test(x)).sort().join(', ');
     o.ctl = f(controles()); o.dor = f(dormidos()); o.cum = f(cumples()); setRadio('remf', 'presu'); renderRem(); o.presu = ['Nada', 'Fin', 'No', 'Sin'].filter(n => new RegExp(n + ' Lista Cons').test($('#rem-list').textContent)).join(',');
     DATA = antes; ['Nada', 'Fin', 'No', 'Sin'].forEach(n => delete PAC[keyPac(n + ' Lista Cons')]); renderRem(); return o });
-  OK('Controles: «Terminó» deja solo la limpieza; «No contactar», nada', list.ctl === 'Fin Lista Limp, Fin Lista Volvio, Nada Lista Limp, Nada Lista Orto, No Lista Cambio, Sin Lista Limp, Sin Lista Orto', list.ctl);
-  OK('Sin volver: ni «Terminó» ni «No contactar»', !/Fin Lista (Limp|Cons)|No Lista (Limp|Cons|Volvio)/.test(list.dor) && /Nada Lista Cons/.test(list.dor) && /Sin Lista Cons/.test(list.dor), list.dor);
+  OK('Controles: «Terminó» deja solo la limpieza; «No contactar», nada', list.ctl === 'Fin Lista Limp, Fin Lista Volvio, Nada Lista Limp, Nada Lista Orto, Sin Lista Limp, Sin Lista Orto', list.ctl);
+  OK('Sin volver: ni «Terminó» ni «No contactar»', !/Fin Lista (Limp|Cons)|No Lista/.test(list.dor) && /Nada Lista Cons/.test(list.dor) && /Sin Lista Cons/.test(list.dor), list.dor);
   OK('Cumpleaños y recomendados: a «No contactar» no', list.cum === 'Fin Lista Cons, Nada Lista Cons, Sin Lista Cons' && list.presu === 'Nada,Fin,Sin', [list.cum, list.presu]);
 
   /* No contactar de punta a punta, y deshacerlo */
@@ -169,8 +173,12 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('«No contactar» guarda y queda anotado', r.length === 1 && r[0].proxMotivo === 'No contactar' && !r[0].prox);
   await P.evaluate(() => { closeModal(); verPaciente('Nadia Ficticia') }); await P.waitForTimeout(400);
   OK('su ficha lo dice', /No contactar/.test(await P.textContent('#pac-nocontactar'))); await foto('5-ficha');
+  await llenar({ pac: 'Nadia Ficticia', cel: '70019191', tipo: 'Recurrente' }); await guardar();
+  OK('en la visita siguiente la ventana avisa que está en «No contactar»', /Está en No contactar y sigue así/.test(await P.textContent('#modal'))); await toca('Terminó');
+  OK('…y contestar «Terminó» no lo borra', at1('Nadia Ficticia').length === 2 && await P.evaluate(() => noContactar(vueltas(), 'Nadia Ficticia')));
+  await P.evaluate(() => { closeModal(); verPaciente('Nadia Ficticia') }); await P.waitForTimeout(400);
   await P.click('#pac-nocontactar button'); await P.waitForTimeout(1200);
-  OK('«Volver a contactar» lo deshace', at1('Nadia Ficticia')[0].proxMotivo === 'Todavía sin fecha' && !await ve('#pac-nocontactar'));
+  OK('«Volver a contactar» lo deshace', !at1('Nadia Ficticia').some(x => x.proxMotivo === 'No contactar') && !await ve('#pac-nocontactar'));
   await llenar({ pac: 'Olga Ficticia', cel: '70020202' }); await guardar(); await toca('No contactar');
   await P.evaluate(() => { closeModal(); loadForm(DATA.filter(r => r.paciente === 'Olga Ficticia')[0]); $('#f-prox').value = '2026-12-28' }); await guardar(); await P.waitForTimeout(900);
   OK('si después le ponen fecha, la cita no lleva «No contactar» de motivo', hoja('Olga Ficticia').length === 2 && hoja('Olga Ficticia').every(x => !x.proxMotivo), hoja('Olga Ficticia').map(x => x.proxMotivo));
