@@ -43,6 +43,9 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   OK('quieto un minuto: avisa con una cuenta de segundos', /se actualiza en \d+ s/.test(await cartel()), (await cartel()).slice(0, 60));
   if (process.env.FOTOS) await P.screenshot({ path: path.join(process.env.FOTOS, 'v-aviso-' + (SPA ? 'spa' : 'cos') + '.png') });
   OK('en el celular el aviso entra a lo ancho', await P.evaluate(() => [...document.querySelectorAll('#md-version, #md-version *')].every(e => { const q = e.getBoundingClientRect(); return q.left >= 0 && q.right <= innerWidth })));
+  await P.click('#md-version b'); await pasa(20);
+  OK('tocar el propio cartel también lo frena', await V() === 'a' && await cartel() === ''); await pasa(47);
+  OK('…y si lo dejan quieto, vuelve a contar', /en \d+ s/.test(await cartel()));
   await toco(); await pasa(20);
   OK('si tocan la pantalla durante la cuenta, espera', await V() === 'a' && await cartel() === '');
   await pasa(66); await pasa(20);

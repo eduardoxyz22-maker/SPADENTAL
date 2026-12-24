@@ -1484,7 +1484,7 @@ mark.md-mark{background:#F7E9A8;color:inherit;border-radius:4px;padding:0 1px}
 .md-version button{height:42px;border:0;border-radius:12px;font:inherit;font-weight:800;font-size:13.5px;padding:0 14px;cursor:pointer;white-space:nowrap}
 .md-version-luego{margin-left:auto;background:transparent;color:#D7DAD0}
 .md-version-ya{background:var(--lime);color:var(--ink)}
-@media(max-width:560px){.md-version{flex-wrap:wrap;gap:10px}.md-version>div{flex:1 1 0;min-width:0}.md-version button{flex:1 1 40%;margin:0;border-radius:11px}.md-version-luego{background:rgba(255,255,255,.12)}}
+@media(max-width:560px){.md-version{flex-wrap:wrap;gap:10px}.md-version>div{flex:1 1 calc(100% - 54px);min-width:0}.md-version button{flex:1 1 40%;margin:0;border-radius:11px}.md-version-luego{background:rgba(255,255,255,.12)}}
 @media(prefers-reduced-motion:reduce){
   body:not(.md-anim-siempre) .view.md-desde-der,body:not(.md-anim-siempre) .view.md-desde-izq,body:not(.md-anim-siempre) .md-sube,body:not(.md-anim-siempre) .md-tl-card.md-cambio>.rem::after,
   body:not(.md-anim-siempre) .md-ahora-l::after,body:not(.md-anim-siempre) .md-bl.md-toca,body:not(.md-anim-siempre) #asis .asis-yo svg,body:not(.md-anim-siempre) .md-cara.duerme path,
@@ -16525,7 +16525,7 @@ function mdVerTic(){
   MD_VER.tic=setTimeout(mdVerTic,MD_VER.hasta?1000:5000)}
 (function(){
   var toco=function(e){
-    if(!e.isTrusted||(e.target&&e.target.closest&&e.target.closest('#md-version')))return;
+    if(!e.isTrusted||(e.target&&e.target.closest&&e.target.closest('#md-version button')))return;
     MD_VER.toque=Date.now(); if(MD_VER.hasta){MD_VER.hasta=0; mdVerTic()}};
   ['pointerdown','keydown','wheel','touchstart','input'].forEach(function(ev){document.addEventListener(ev,toco,{capture:true,passive:true})});
   document.addEventListener('focusin',function(e){var i=e.target; if(i&&/^(INPUT|TEXTAREA)$/.test(i.tagName||''))i._mdV0=i.value},true);
