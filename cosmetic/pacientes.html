@@ -2825,6 +2825,18 @@ body.rol-pauta header nav button:not(#nav-pauta):not(#nav-duena),body.rol-pauta 
 .pr-res-t{font-weight:800;font-size:12px;letter-spacing:.5px;text-transform:uppercase;color:var(--gray)}
 .pr-res-av{margin-top:8px;font-size:13px;color:#8A5A00}.pr-chk{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px}
 .pr-chk label{display:flex;align-items:center;gap:6px;font-size:13px;margin:0;font-weight:600}.pr-chk input{width:auto;margin:0}
+/* ----- Sonri 3D (30/12/2026): ver SONRI 3D en el script ----- */
+.s3-capa{display:none;pointer-events:none}
+body.s3-ok svg:has(>.s3-capa)>*:not(.s3-capa){display:none!important}
+body.s3-ok svg>.s3-capa{display:inline}
+body.s3-ok svg:has(>.s3-capa){overflow:visible}
+:where(svg) .md-cara:not(.n){display:none}
+.md-anim #asis.md-c-duerme .s3-zzz{animation:mdZzz 3s ease-out infinite}
+/* el contador va del otro lado para no tapar el «?» ni las «Z z z» */
+body.s3-ok #asis.md-c-piensa .asis-n,body.s3-ok #asis.md-c-duerme .asis-n{right:auto;left:0}
+.md-anim #asis.md-c-piensa .asis-yo .s3-capa>.piensa{transform-origin:60px 140px;animation:s3Pregunta 2.2s ease-in-out 2}
+@keyframes s3Pregunta{0%,100%{transform:rotate(0)}35%,60%{transform:rotate(4deg)}}
+@media(prefers-reduced-motion:reduce){body:not(.md-anim-siempre) .s3-capa>.piensa{animation:none!important}}
 </style>
 </head>
 <body class="locked">
@@ -14504,19 +14516,19 @@ function asisPl(n,uno,varios){return n+' '+(n===1?uno:varios)}
 /* quien usa el panel en este momento */
 function asisQuien(){return esDoctora()?PROF_ACTUAL:(ROL==='admin'?'Dueña':'Recepción')}
 function asisQuienCorrige(){return CORRIGEN.length>1?'la dueña o recepción':'la dueña'}
-/* el avatar: una muela con estetoscopio, con el color de la clínica */
+/* el avatar: una muela dentista, con su espejito del color de la clínica (30/12/2026: antes tenía estetoscopio, que es de médico) */
 function asisSvg(){
   return '<svg viewBox="0 0 120 160" aria-hidden="true" focusable="false">'+
     '<ellipse cx="60" cy="153" rx="30" ry="5" fill="rgba(0,0,0,.16)"/>'+
     '<g class="asis-brazo"><path d="M27 72 C14 66 10 52 14 42" fill="none" stroke="#2b2f27" stroke-width="3.2" stroke-linecap="round"/>'+
       '<circle cx="14" cy="40" r="5.5" fill="#fff" stroke="#2b2f27" stroke-width="2.6"/></g>'+
     '<path d="M93 74 C102 80 104 90 100 98" fill="none" stroke="#2b2f27" stroke-width="3.2" stroke-linecap="round"/>'+
+    '<path d="M98.5 116 L101.5 82 L106 74" fill="none" stroke="#2b2f27" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>'+
+    '<path d="M101.5 82 L106 74" stroke="#B9C6D2" stroke-width="2.4" stroke-linecap="round"/><path d="M98.5 116 L101.2 86" stroke="var(--lime)" stroke-width="3" stroke-linecap="round"/>'+
+    '<ellipse cx="109.5" cy="66" rx="8" ry="7" transform="rotate(28 109.5 66)" fill="#CFE8F7" stroke="#2b2f27" stroke-width="2.4"/><path d="M106.5 67 L110.5 62" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/>'+
     '<circle cx="100" cy="100" r="5.5" fill="#fff" stroke="#2b2f27" stroke-width="2.6"/>'+
     '<path d="M60 22 C47 11 22 12 21 38 C20 58 27 72 30 92 C33 116 36 140 45 141 C54 142 52 118 56 106 C58 100 62 100 64 106 C68 118 66 142 75 141 C84 140 87 116 90 92 C93 72 100 58 99 38 C98 12 73 11 60 22 Z" fill="#fff" stroke="#2b2f27" stroke-width="3"/>'+
     '<path d="M28 44 C28 30 38 24 48 26" fill="none" stroke="#E8ECF2" stroke-width="5" stroke-linecap="round"/>'+
-    '<path d="M34 88 C46 98 74 98 86 88" fill="none" stroke="var(--lime)" stroke-width="4" stroke-linecap="round"/>'+
-    '<path d="M60 96 L60 112" stroke="var(--lime)" stroke-width="3.5" stroke-linecap="round"/>'+
-    '<circle cx="60" cy="116" r="6" fill="var(--lime-dk)" stroke="#2b2f27" stroke-width="2"/><circle cx="60" cy="116" r="2.4" fill="#fff"/>'+
     '<ellipse cx="47" cy="55" rx="4.2" ry="5.6" fill="#2b2f27"/><ellipse cx="73" cy="55" rx="4.2" ry="5.6" fill="#2b2f27"/>'+
     '<circle cx="48.4" cy="53" r="1.5" fill="#fff"/><circle cx="74.4" cy="53" r="1.5" fill="#fff"/>'+
     '<ellipse cx="38" cy="67" rx="5.5" ry="3.2" fill="#F6B7B0" opacity=".85"/><ellipse cx="82" cy="67" rx="5.5" ry="3.2" fill="#F6B7B0" opacity=".85"/>'+
@@ -15423,6 +15435,45 @@ function mdSonriSvg(base){
 (function(){
   var orig=asisSvg;
   asisSvg=function(){return mdSonriSvg(orig())}})();
+
+/* ===== SONRI 3D (30/12/2026) ===== el personaje nuevo que pasó Eduardo (carpeta sonri/arte/, al lado del panel).
+   El dibujo de siempre sigue adentro del SVG, de respaldo: el 3D se muestra (body.s3-ok) recién cuando sus cinco imágenes cargaron.
+   Las caras son las mismas clases de mdCara. En la esquina, con «Animaciones» prendidas, las cinco se mueven.
+   Las imágenes salen de los modelos 3D del paquete, con el espejito dental en la mano en vez del estetoscopio (Eduardo, 30/12).
+   En Carnaval, primavera y Halloween vuelve el dibujo de siempre, que tiene su ropa. */
+var S3_CARAS=['n','festeja','piensa','preocupa','duerme'], S3_OK=false, S3_ANIM={};
+/* dónde va cada imagen (son todas cuadradas, con el mismo encuadre) en el lienzo de 120 x 160: [x, y, lado] */
+var S3_POSE=[-20,0,154];
+function s3Tema(){try{return mdTema()}catch(e){return ''}}
+function s3Arte(c,mueve){return mueve&&S3_ANIM[c+'-animado']===2?c+'-animado':c}
+function s3Img(a){var p=S3_POSE; return ' href="sonri/arte/'+a+'.webp" x="'+p[0]+'" y="'+p[1]+'" width="'+p[2]+'" height="'+p[2]+'"'}
+function s3Capa(){
+  return '<g class="s3-capa"><ellipse cx="60" cy="150" rx="34" ry="4.1" fill="#101A2C" opacity=".16"/>'+S3_CARAS.map(function(c){
+    return '<g class="md-cara '+c+'"><image data-s3="'+c+'"'+s3Img(s3Arte(c))+'/>'+
+      (c==='duerme'?'<path class="s3-zzz" d="M92 14h9l-9 9h9M105 3h6l-6 6h6" fill="none" stroke="#7FA0D8" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>':'')+'</g>'}).join('')+'</g>'}
+/* prende o apaga el 3D y pone la imagen que toca en cada Sonri que esté a la vista */
+function s3Vestir(){
+  if(!document.body)return;
+  var t=s3Tema(), va=S3_OK&&['carnaval','octubre','primavera','santacruz'].indexOf(t)<0;
+  if(document.body.classList.contains('s3-ok')!==va)document.body.classList.toggle('s3-ok',va);
+  if(!va)return;
+  var quieto=!document.body.classList.contains('md-anim')||(!document.body.classList.contains('md-anim-siempre')&&window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  /* las animadas pesan más: se bajan después, y solo si se van a usar */
+  if(!quieto)S3_CARAS.forEach(function(c,k){
+    var a=c+'-animado'; if(S3_ANIM[a])return; S3_ANIM[a]=1;
+    setTimeout(function(){var i=new Image(); i.onload=function(){S3_ANIM[a]=2; s3Vestir()}; i.src='sonri/arte/'+a+'.webp'},2500+k*700)});
+  $$('image[data-s3]').forEach(function(i){
+    var a=s3Arte(i.getAttribute('data-s3'),!quieto&&!!i.closest('#asis-yo')), h='sonri/arte/'+a+'.webp';
+    if(i.getAttribute('href')!==h)i.setAttribute('href',h)})}
+(function(){
+  var _s=asisSvg; asisSvg=function(){return _s().replace(/<\/svg>$/,s3Capa()+'</svg>')};
+  var faltan=S3_CARAS.length;
+  S3_CARAS.forEach(function(c){var i=new Image(); i.onload=function(){if(--faltan===0){S3_OK=true; s3Vestir()}}; i.src='sonri/arte/'+c+'.webp'});
+  if(!window.MutationObserver||!document.body)return;
+  /* cambia el tema o las animaciones (clase del body), o aparece el botón de Sonri */
+  var pend=0, o=new MutationObserver(function(){if(!pend)pend=setTimeout(function(){pend=0; s3Vestir()},60)});
+  o.observe(document.body,{attributes:true,attributeFilter:['class'],childList:true})})();
+/* ===== fin SONRI 3D ===== */
 
 /* ---------- P · temas de temporada ---------- */
 function mdPascua(y){
@@ -16447,7 +16498,7 @@ function mdSinTrabar(inp,nombreFn){
    Cuando se publica una versión, el panel se recarga SOLO apenas nadie lo está usando: nunca con una atención, una cita o un
    texto a medio cargar, ni con algo subiendo. Si está a la vista avisa 15 segundos antes, y tocar el panel lo frena.
    Al publicar conviene subir PANEL_V (fecha-letra). Si alguien se olvida, igual se detecta por el contenido. */
-var PANEL_V='2026-12-24-a';
+var PANEL_V='2026-12-30-a';
 var MD_VER={base:null,visto:false,nueva:'',toque:Date.now(),hasta:0,espera:0,red:[],ventana:null,sucios:[],quietoMs:60000,avisoMs:15000};
 function mdVerHash(t){var h=2166136261; for(var i=0;i<t.length;i++){h^=t.charCodeAt(i); h=Math.imul(h,16777619)} return (h>>>0).toString(36)+'.'+t.length}
 /* no-cache: si no cambió, el servidor contesta «igual» sin volver a mandar el panel entero */
