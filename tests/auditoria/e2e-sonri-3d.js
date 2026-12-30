@@ -1,4 +1,4 @@
-/* Sonri 3D (30/12/2026): el personaje nuevo en todos los lugares donde aparece, con sus cinco caras;
+/* Sonri 3D (30/12/2026): el personaje nuevo en todos los lugares donde aparece, con sus cinco caras; gorrito en Año Nuevo;
    el dibujo de siempre si las imágenes no cargan o en las temporadas que tienen ropa propia; quieta sin «Animaciones».
    Chromium real, .gs en memoria, datos ficticios, sin red. FOTOS=/carpeta guarda recortes.
    Uso: PANEL=spa|cos node -r ./netguard.js e2e-sonri-3d.js */
@@ -18,7 +18,8 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   const abrir = async (dia, o) => {
     o = o || {}; const P = await (await b.newContext({ viewport: { width: 1366, height: 860 }, timezoneId: 'America/La_Paz', deviceScaleFactor: process.env.FOTOS ? 2 : 1, reducedMotion: o.quieto ? 'reduce' : 'no-preference' })).newPage();
     P.on('pageerror', e => errs.push(dia + ' ' + e.message)); P.on('dialog', d => d.accept());
-    await P.addInitScript(() => { window.ASIS_PRUEBA = true; HTMLMediaElement.prototype.play = () => Promise.resolve(); });
+    await P.addInitScript(() => { window.ASIS_PRUEBA = true; try { localStorage.setItem('md_an_saludo', '2027-antes') } catch (e) {} HTMLMediaElement.prototype.play = () => Promise.resolve(); });
+    if (o.saludo) await P.addInitScript(() => { window.AN_PRUEBA = true; try { localStorage.removeItem('md_an_saludo') } catch (e) {} });
     await P.route('**/*', async r => {
       const u = r.request().url(); if (o.sin && /\.webp/.test(u)) return r.abort(); if (/^(file|data|blob):/.test(u)) return r.continue();
       if (/script\.google/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(s.handle(JSON.parse(r.request().postData() || '{}'))) });
@@ -50,8 +51,13 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   await P.evaluate(() => { openModal('<div id="zz" style="width:46px">' + asisSvg() + '</div>') }); await P.waitForTimeout(400); r = await ve(P, '#zz svg'); OK('en una ventana cualquiera (¿es una etapa del plan?): una sola cara', r.img === 'n' && !r.viejo, r); await P.evaluate(() => closeModal());
   await P.evaluate(() => { mdPref('ANIM', 0); document.body.classList.remove('md-anim') }); await P.waitForTimeout(400); r = await ve(P, '#asis-yo svg'); OK('sin «Animaciones»: quieta', r.img === 'n', r); await P.context().close();
 
-  /* en diciembre (decoración de Navidad) también va la 3D */
-  P = await abrir('2026-12-30'); r = await ve(P, '#asis-yo svg'); OK('diciembre: la 3D también', r.img === 'n-animado' && !r.viejo, r); await foto(P, '#asis-yo', 'diciembre'); await P.context().close();
+  /* Año Nuevo: gorrito */
+  P = await abrir('2026-12-30'); r = await ve(P, '#asis-yo svg'); OK('Año Nuevo: con gorrito', r.img === 'festeja-animado' && !r.viejo, r); await foto(P, '#asis-yo', 'gorro');
+  await P.evaluate(() => asisAbrir('avisos')); await P.waitForTimeout(400); r = await ve(P, '.asis-h svg'); OK('…también en su ventana', r.img === 'festeja', r); await P.context().close();
+  P = await abrir('2026-12-30', { saludo: 1 }); await P.clock.runFor(300); await P.waitForTimeout(500); r = await ve(P, '.md-an-sonri svg'); OK('…y en el festejo', r && r.img === 'festeja' && !r.viejo, r);
+  if (process.env.FOTOS) { await P.clock.runFor(700); await P.waitForTimeout(300); await P.screenshot({ path: path.join(process.env.FOTOS, 's3x-saludo-' + N + '.png') }) } await P.context().close();
+
+  P = await abrir('2026-12-10'); r = await ve(P, '#asis-yo svg'); OK('diciembre: la 3D también', r.img === 'n-animado' && !r.viejo, r); await P.context().close();
 
   /* temporadas con ropa propia, imágenes que no cargan, movimiento reducido */
   P = await abrir('2027-02-08'); r = await ve(P, '#asis-yo svg'); OK('Carnaval: el dibujo de siempre con su antifaz', r.img === '' && r.viejo, r); await P.context().close();

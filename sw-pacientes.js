@@ -13,7 +13,7 @@ self.addEventListener('fetch',function(e){
   var base=self.registration.scope.replace(self.location.origin,'');
   if(u.pathname.indexOf(base)!==0)return;
   var resto=u.pathname.slice(base.length);
-  if(!/^(pacientes\.html|pacientes\.webmanifest|iconos\/[\w.-]+\.png|sonri\/arte\/[\w-]+\.webp)?$/.test(resto))return;
+  if(!/^(pacientes\.html|pacientes\.webmanifest|iconos\/[\w.-]+\.png|sonri\/arte\/[\w-]+\.webp|temporada\/[\w-]+\.(?:js|css))?$/.test(resto))return;
   e.respondWith(fetch(r).then(function(res){
     if(res&&res.ok){var c=res.clone(); caches.open(CACHE).then(function(ca){ca.put(r,c)})}
     return res}).catch(function(){return caches.match(r).then(function(x){return x||caches.match(base+'pacientes.html')})}))});

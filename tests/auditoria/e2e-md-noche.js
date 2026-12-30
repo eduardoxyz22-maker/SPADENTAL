@@ -24,7 +24,7 @@ const CONTRASTE = `(function(raiz){
   var mezcla=function(top,bajo){var a=top[3];return [top[0]*a+bajo[0]*(1-a),top[1]*a+bajo[1]*(1-a),top[2]*a+bajo[2]*(1-a),1]};
   /* el fondo efectivo: se sube por los padres acumulando los fondos con alfa hasta uno opaco (o el body) */
   var fondo=function(el){var capas=[],e=el.parentElement;while(e){var cs=getComputedStyle(e);var c=parse(cs.backgroundColor);var bi=cs.backgroundImage;if(bi&&bi!=='none'&&/gradient/.test(bi)){var c2=parse(bi);if(c2){capas.push([c2[0],c2[1],c2[2],1]);break}}if(c&&c[3]>0){capas.push(c);if(c[3]>=0.99)break}e=e.parentElement}
-    var base=[255,255,255,1];var bb=parse(getComputedStyle(document.body).backgroundColor);if(bb&&bb[3]>0)base=[bb[0],bb[1],bb[2],1];
+    var base=[255,255,255,1];var bb=parse(getComputedStyle(document.body).backgroundColor);if(!bb||!bb[3])bb=parse(getComputedStyle(document.documentElement).backgroundColor);if(bb&&bb[3]>0)base=[bb[0],bb[1],bb[2],1];
     var out=base;for(var i=capas.length-1;i>=0;i--)out=mezcla(capas[i],out);return out};
   var propio=function(el){var cs=getComputedStyle(el);var c=parse(cs.backgroundColor);var bi=cs.backgroundImage;if(bi&&bi!=='none'&&/gradient/.test(bi)){var c2=parse(bi);if(c2)return [c2[0],c2[1],c2[2],1]}return c&&c[3]>0?c:null};
   var out=[],vistos={};
@@ -64,7 +64,7 @@ const CONTRASTE = `(function(raiz){
       if (/script\.google(usercontent)?\.com/.test(u)) return r.fulfill({ contentType: 'application/json', body: JSON.stringify(server.handle(JSON.parse(r.request().postData() || '{}'))) });
       return r.abort(); });
     await P.addInitScript(() => { window.ASIS_PRUEBA = true; HTMLMediaElement.prototype.play = () => Promise.resolve(); });
-    await P.clock.install({ time: new Date('2026-10-21T14:20:00-04:00') });
+    await P.clock.install({ time: new Date(process.env.TEMA === 'anionuevo' ? '2026-12-30T14:20:00-04:00' : '2026-10-21T14:20:00-04:00') });
     await P.goto('file://' + FILE); await P.waitForTimeout(700);
     await P.fill('#gate-pass', clave); await P.click('#gate-btn'); await P.waitForTimeout(2000);
     await P.evaluate(() => { try { asisTourFin() } catch (e) {} try { closeModal() } catch (e) {} try { anuncioGritoCerrar() } catch (e) {} });
@@ -93,7 +93,8 @@ const CONTRASTE = `(function(raiz){
     return { a1: a1.id, a2: a2.id, planes: f.planes.map(p => p.id) };
   }, { PAC, MAYUS });
   await D.waitForTimeout(1500);
-  await D.evaluate(() => { try { closeModal() } catch (e) {} mdPref('NOCHE', 'si'); mdAplicarNoche(); });
+  await D.evaluate(() => { try { closeModal() } catch (e) {} if (mdTema() !== 'anionuevo') mdPref('NOCHE', 'si'); mdAplicarNoche(); });   // TEMA=anionuevo: el panel de Año Nuevo va de noche solo
+
   OK('body tiene md-noche', await D.evaluate(() => document.body.classList.contains('md-noche')));
   const medir = async (P, label, raiz) => {
     const r = await P.evaluate(CONTRASTE + '(' + JSON.stringify(raiz || '') + ')');
@@ -123,6 +124,14 @@ const CONTRASTE = `(function(raiz){
     if (vv === 'config') { for (const g of ['md-aj-equipo', 'md-aj-trat', 'md-aj-msj', 'md-aj-datos', 'md-aj-apar']) { await D.evaluate((g) => { try { mdAjGrupo(g) } catch (e) {} }, g); await D.waitForTimeout(300); await medir(D, 'vista config ' + g); } }
     if (vv === 'atencion') { await D.evaluate((PAC) => { clearForm(); $('#f-paciente').value = PAC; $('#f-paciente').dispatchEvent(new Event('input', { bubbles: true })); $('#f-paciente').dispatchEvent(new Event('change', { bubbles: true })); try { onPaciente && onPaciente() } catch (e) {} }, PAC); await D.waitForTimeout(700); await medir(D, 'vista atencion con paciente'); await D.evaluate(() => window.scrollTo(0, 700)); await D.waitForTimeout(200); await medir(D, 'vista atencion (abajo)'); await D.evaluate(() => { window.scrollTo(0, 0); clearForm(); }); }
   }
+  /* ---------- lo que se abre al tocar o al pasar el mouse ---------- */
+  await D.evaluate(() => { show('atencion'); clearForm() }); await D.waitForTimeout(500);
+  await D.evaluate(() => { const i = document.querySelector('#srv-list .md-cb-in'); i.scrollIntoView({ block: 'center' }); i.focus(); i.click(); i.value = 'li'; i.dispatchEvent(new Event('input', { bubbles: true })) }); await D.waitForTimeout(500);
+  OK('la lista de servicios está abierta', await D.evaluate(() => { const l = document.querySelector('#srv-list .md-cb.on .md-cb-lista'); return !!l && l.querySelectorAll('.md-cb-op').length > 0 }));
+  await medir(D, 'lista para elegir el servicio');
+  await D.evaluate(() => { document.activeElement.blur(); clearForm(); show('pacientes') }); await D.waitForTimeout(700); await D.mouse.move(5, 5); await D.waitForTimeout(200); await D.locator('#pc-body tr').nth(1).hover(); await D.waitForTimeout(1500);
+  OK('salió la tarjetita del paciente', await D.evaluate(() => !!document.querySelector('.md-vr.on')));
+  await medir(D, 'tarjetita al pasar el mouse'); await D.mouse.move(5, 5); await D.waitForTimeout(400);
   /* ---------- ventanas (1366) ---------- */
   const modales = [
     ['ficha', `verPaciente(${JSON.stringify(PAC)})`], ['planes', `abrirPlanes(${JSON.stringify(PAC)})`],

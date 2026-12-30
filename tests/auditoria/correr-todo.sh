@@ -29,6 +29,10 @@ if [ -x "${CHROMIUM:-/opt/pw-browsers/chromium}" ]; then
     case "$r" in "TODO OK"*) echo "OK     e2e-version-sola ($p)";; *) echo "FALLA  e2e-version-sola ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-sonri-3d.js 2>&1 | tail -1)
     case "$r" in "TODO OK"*) echo "OK     e2e-sonri-3d ($p)";; *) echo "FALLA  e2e-sonri-3d ($p): $r"; fallas=$((fallas+1));; esac
+    r=$(TEMA=anionuevo PANEL=$p node -r ./netguard.js e2e-md-noche.js 2>&1 | tail -1)
+    case "$r" in "TODO OK"*) echo "OK     e2e-md-noche de Año Nuevo ($p)";; *) echo "FALLA  e2e-md-noche de Año Nuevo ($p): $r"; fallas=$((fallas+1));; esac
+    r=$(PANEL=$p node -r ./netguard.js e2e-anio-nuevo.js 2>&1 | tail -1)
+    case "$r" in "TODO OK"*) echo "OK     e2e-anio-nuevo ($p)";; *) echo "FALLA  e2e-anio-nuevo ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-vincular-visita.js 2>&1 | tail -1)
     case "$r" in "TODO OK"*) echo "OK     e2e-vincular-visita ($p)";; *) echo "FALLA  e2e-vincular-visita ($p): $r"; fallas=$((fallas+1));; esac
     r=$(PANEL=$p node -r ./netguard.js e2e-fotos.js 2>&1 | tail -1)
