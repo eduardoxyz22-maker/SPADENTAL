@@ -18,6 +18,7 @@ let fallas = 0; const OK = (t, c, x) => { if (!c) fallas++; console.log((c ? 'PA
   const P = await (await b.newContext({ viewport: { width: 1366, height: 900 } })).newPage();
   const errs = []; P.on('pageerror', e => errs.push(e.message));
   await P.route('**/*', async r => { const u = r.request().url();
+    if (/\/temporada\//.test(u)) return r.fulfill({ status: 404, body: '' });   // este servidor de mentira solo tiene la página
     if (u.startsWith('http://panel.prueba/')) return r.fulfill({ contentType: 'text/html; charset=utf-8', body: servido,
       headers: { etag: '"' + (++n) + '-' + Math.random().toString(36).slice(2) + '"', 'last-modified': new Date(Date.now() - n * 1000).toUTCString() } });
     if (/^(data|blob):/.test(u)) return r.continue();

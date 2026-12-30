@@ -168,7 +168,7 @@ const SHOT = process.env.SHOT_DIR;
   const temporada = async (time, esperado, extra) => {
     const P = await abrir('ac-duena-1', Object.assign({ time }, extra || {}));
     await P.waitForTimeout(900);
-    const r = await P.evaluate(() => ({ tema: mdTema(), clases: [...document.body.classList].filter(c => /^md-tema-/.test(c)), decor: !!$('#md-decor'), band: !!document.querySelector('#md-decor .md-acc-band'), fuego: !!document.querySelector('#md-decor .md-acc-fuego'), toast: $('#toast').textContent, linea: $('#md-linea').textContent, logo: $('.hd .logo').textContent }));
+    const r = await P.evaluate(() => ({ tema: mdTema(), clases: [...document.body.classList].filter(c => /^md-tema-/.test(c)), decor: !!$('#md-decor'), band: !!document.querySelector('#md-decor .md-acc-band'), fuego: !!document.querySelector('#md-decor .md-acc-fuego'), toast: $('#toast').textContent, linea: $('#md-linea').textContent, logo: $('.hd .logo').textContent, cuenta: (document.querySelector('.hd .spa-cuenta') || {}).innerText || '', equipo: (document.querySelector('.hd .spa-equipo') || {}).textContent || '' }));
     return { P, r };
   };
   let t = await temporada('2026-09-24T14:00:00Z');
@@ -191,7 +191,7 @@ const SHOT = process.env.SHOT_DIR;
   OK('4 de enero: Año Nuevo (hasta el 6), sin nada de Navidad', t.r.tema === 'anionuevo' && t.r.decor && /Feliz 2027/.test(t.r.linea), t.r);
   await t.P.context().close();
   t = await temporada('2026-12-31T14:00:00Z');
-  OK('31 de diciembre: Año Nuevo, chispas y saludo', t.r.tema === 'anionuevo' && t.r.clases.join() === 'md-tema-anionuevo' && t.r.fuego && /Feliz Año Nuevo/.test(t.r.toast) && /Hoy despedimos el 2026/.test(t.r.linea), t.r);
+  OK('31 de diciembre: Año Nuevo, cuenta regresiva y saludo', t.r.tema === 'anionuevo' && t.r.clases.join() === 'md-tema-anionuevo' && t.r.fuego && /Feliz Año Nuevo/.test(t.r.toast) && /Faltan 13 horas/.test(t.r.cuenta) && /Gracias por este año/.test(t.r.equipo), t.r);
   await t.P.context().close();
   t = await temporada('2027-01-08T14:00:00Z');
   OK('8 de enero: nada', t.r.tema === '' && !t.r.decor && !/Feliz/.test(t.r.toast), t.r);
