@@ -40,7 +40,10 @@ const CONTRASTE = `(function(raiz){
     var cs=getComputedStyle(el); if(cs.visibility==='hidden'||cs.display==='none'||+cs.opacity===0)return;
     var p=el;while(p){var pcs=getComputedStyle(p);if(pcs.visibility==='hidden'||+pcs.opacity===0||pcs.display==='none')return;p=p.parentElement}
     var fg=parse(cs.color); if(!fg)return;
-    var bg=propio(el); var atras=fondo(el); bg=bg?mezcla(bg,atras):atras;
+    var bg=propio(el); var atras=fondo(el);
+    /* letra pintada con un degradé (background-clip:text): el degradé es la letra, no el fondo */
+    if(bg&&(cs.webkitBackgroundClip==='text'||cs.backgroundClip==='text')){fg=bg; bg=null}
+    bg=bg?mezcla(bg,atras):atras;
     if(fg[3]<1)fg=mezcla(fg,bg);
     var L1=lum(fg[0],fg[1],fg[2]),L2=lum(bg[0],bg[1],bg[2]);var ratio=(Math.max(L1,L2)+0.05)/(Math.min(L1,L2)+0.05);
     var px=parseFloat(cs.fontSize),bold=parseInt(cs.fontWeight,10)>=700;var grande=px>=24||(bold&&px>=18.66);
